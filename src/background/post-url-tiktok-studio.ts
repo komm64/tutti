@@ -26,6 +26,7 @@ export const TIKTOK_STUDIO_CONTENT_URL = 'https://www.tiktok.com/tiktokstudio/co
 const CREATED_AT_TOLERANCE_MS = 5_000;
 const CAPTIONED_CREATED_AT_WINDOW_MS = 10 * 60_000;
 const CAPTION_MATCH_CHARS = 20;
+const MIN_FALLBACK_MATCH_CHARS = 8;
 const SCAN_WINDOW_MS = 20_000;
 const SCAN_PASSES = 4;
 
@@ -44,7 +45,45 @@ export function tiktokVideoCreatedAtMs(videoId: string): number | null {
 }
 
 function normalizeCaption(value: string): string {
-  return value.replace(/[​\s]+/g, ' ').trim();
+  return value
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+    .normalize('NFKC')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function sliceCodePoints(value: string, max: number): string {
+  return Array.from(value).slice(0, max).join('');
+}
+
+function captionMatchesStudioText(linkText: string, expectedText: string): boolean {
+  const expected = normalizeCaption(expectedText);
+  if (!expected) return true;
+  const actual = normalizeCaption(linkText);
+  if (!actual) return false;
+
+  const primary = sliceCodePoints(expected, CAPTION_MATCH_CHARS);
+  if (actual.includes(primary)) return true;
+
+  // Some captions start with emoji or symbols that TikTok Studio may drop or
+  // reorder in the post list (tutti-issues#134).
+  const stripped = expected.replace(/^[^\p{L}\p{N}]+/u, '').trim();
+  if (Array.from(stripped).length >= MIN_FALLBACK_MATCH_CHARS) {
+    const secondary = sliceCodePoints(stripped, CAPTION_MATCH_CHARS);
+    if (actual.includes(secondary)) return true;
+  }
+
+  // Handle Studio list rows that truncate captions shorter than 20 chars with ellipsis.
+  const unclipped = actual.replace(/(?:\.\.\.|…)+$/, '').trim();
+  if (
+    unclipped !== actual &&
+    Array.from(unclipped).length >= MIN_FALLBACK_MATCH_CHARS &&
+    expected.includes(unclipped)
+  ) {
+    return true;
+  }
+
+  return false;
 }
 
 export function pickTikTokStudioVideoUrl(
@@ -52,7 +91,7 @@ export function pickTikTokStudioVideoUrl(
   text: string,
   minCapturedAt?: number,
 ): string | undefined {
-  const caption = normalizeCaption(text).slice(0, CAPTION_MATCH_CHARS);
+  const caption = normalizeCaption(text);
   const hasStart = typeof minCapturedAt === 'number' && Number.isFinite(minCapturedAt);
   // Without either signal any link could be an older post.
   if (!caption && !hasStart) return undefined;
@@ -66,10 +105,37 @@ export function pickTikTokStudioVideoUrl(
       const createdAt = tiktokVideoCreatedAtMs(id);
       if (createdAt === null || createdAt < earliest) continue;
     }
-    if (caption && !normalizeCaption(link.text).startsWith(caption)) continue;
+    if (caption && !captionMatchesStudioText(link.text, text)) continue;
     return new URL(link.href, 'https://www.tiktok.com').href;
   }
   return undefined;
+}
+
+function summarizeStudioScanMiss(
+  links: readonly TikTokStudioLink[],
+  hasCaption: boolean,
+  minCapturedAt?: number,
+): string {
+  if (links.length === 0) return '';
+  const hasStart = typeof minCapturedAt === 'number' && Number.isFinite(minCapturedAt);
+  const earliest = hasStart
+    ? minCapturedAt - (hasCaption ? CAPTIONED_CREATED_AT_WINDOW_MS : CREATED_AT_TOLERANCE_MS)
+    : undefined;
+  let newestCreatedAt: number | null = null;
+  let timeMatches = 0;
+  for (const link of links) {
+    const id = link.href.match(/\/@[^/?#]+\/video\/(\d+)/)?.[1];
+    const createdAt = id ? tiktokVideoCreatedAtMs(id) : null;
+    if (createdAt !== null) {
+      if (newestCreatedAt === null || createdAt > newestCreatedAt) newestCreatedAt = createdAt;
+      if (earliest === undefined || createdAt >= earliest) timeMatches += 1;
+    }
+  }
+  const deltaPart = hasStart && newestCreatedAt !== null
+    ? ` newestDeltaMs=${newestCreatedAt - minCapturedAt}`
+    : '';
+  const topTextLen = normalizeCaption(links[0]?.text ?? '').length;
+  return ` timeMatches=${timeMatches}${deltaPart} topTextLen=${topTextLen}`;
 }
 
 async function readStudioLinks(tabId: number, windowMs: number): Promise<TikTokStudioLink[]> {
@@ -129,7 +195,8 @@ export async function captureTikTokStudioPostUrl(
       await waitForTabComplete(tab.id);
       const links = await readStudioLinks(tab.id, SCAN_WINDOW_MS);
       const url = pickTikTokStudioVideoUrl(links, text, minCapturedAt);
-      dbg(`Studio post list pass ${pass + 1}/${SCAN_PASSES}: links=${links.length} match=${url ? 'yes' : 'no'}`);
+      const missDetail = url ? '' : summarizeStudioScanMiss(links, normalizeCaption(text).length > 0, minCapturedAt);
+      dbg(`Studio post list pass ${pass + 1}/${SCAN_PASSES}: links=${links.length} match=${url ? 'yes' : 'no'}${missDetail}`);
       if (url) return url;
       if (pass < SCAN_PASSES - 1) await new Promise((resolve) => setTimeout(resolve, SCAN_WINDOW_MS));
     }
