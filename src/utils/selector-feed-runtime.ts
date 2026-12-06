@@ -18,7 +18,8 @@ export type SelectorFeedDiagnosticReason =
   | 'storage-error';
 
 export interface SelectorFeedDiagnostics {
-  status: 'applied' | 'fallback';
+  /** kept-cache: transient fetch failure; the last valid remote overrides stay in use. */
+  status: 'applied' | 'fallback' | 'kept-cache';
   reason: SelectorFeedDiagnosticReason;
   checkedAt: number;
   schemaVersion?: number;
@@ -36,8 +37,10 @@ export interface FetchSelectorOverridesResult {
 /**
  * Fetches and atomically stores a remote selector feed.
  *
- * Fetch, schema, or known-value failures clear old remote caches so bundled
- * defaults win. Unknown schema-v1 entries remain additive: known entries are
+ * Transient failures (network error, HTTP 408/429/5xx) keep the last valid
+ * cached overrides so an offline start or a host outage does not revert a
+ * hot-fix. Other HTTP, schema, or known-value failures clear old remote caches
+ * so bundled defaults win. Unknown schema-v1 entries remain additive: known entries are
  * applied and a PII-safe diagnostic warning is recorded.
  */
 export async function fetchOverridesFrom(url: string): Promise<FetchSelectorOverridesResult> {
@@ -52,7 +55,12 @@ export async function fetchOverridesFrom(url: string): Promise<FetchSelectorOver
   try {
     res = await fetch(url, { cache: 'no-store' });
   } catch (e) {
-    return persistBundledFallback('network-error', errorMessage(e));
+    return keepCachedOverrides('network-error', errorMessage(e));
+  }
+  if (!res.ok && isTransientHttpStatus(res.status)) {
+    return keepCachedOverrides('http-error', `HTTP ${res.status}`, {
+      httpStatus: res.status,
+    });
   }
   if (!res.ok) {
     return persistBundledFallback('http-error', `HTTP ${res.status}`, {
@@ -113,6 +121,31 @@ export async function getSelectorFeedDiagnostics(): Promise<SelectorFeedDiagnost
   return normalizeDiagnostics(stored[SELECTOR_OVERRIDE_STORAGE_KEYS.diagnostics]);
 }
 
+async function keepCachedOverrides(
+  reason: 'network-error' | 'http-error',
+  error: string,
+  details: Pick<SelectorFeedDiagnostics, 'httpStatus'> = {},
+): Promise<FetchSelectorOverridesResult> {
+  const diagnostics: SelectorFeedDiagnostics = {
+    status: 'kept-cache',
+    reason,
+    checkedAt: Date.now(),
+    ...details,
+  };
+  try {
+    await browser.storage.local.set({
+      [SELECTOR_OVERRIDE_STORAGE_KEYS.diagnostics]: diagnostics,
+    });
+  } catch (e) {
+    return { ok: false, error: `${error}; diagnostics storage failed: ${errorMessage(e)}` };
+  }
+  return { ok: false, error };
+}
+
+function isTransientHttpStatus(status: number): boolean {
+  return status === 408 || status === 429 || status >= 500;
+}
+
 async function persistBundledFallback(
   reason: Exclude<SelectorFeedDiagnosticReason, 'applied' | 'applied-with-unknown-entries'>,
   error: string,
@@ -157,7 +190,11 @@ function sanitizeDiagnosticWarnings(warnings: readonly string[]): string[] {
 
 function normalizeDiagnostics(value: unknown): SelectorFeedDiagnostics | null {
   if (!isRecord(value)) return null;
-  if (value.status !== 'applied' && value.status !== 'fallback') return null;
+  if (
+    value.status !== 'applied'
+    && value.status !== 'fallback'
+    && value.status !== 'kept-cache'
+  ) return null;
   if (
     typeof value.reason !== 'string'
     || !diagnosticReasons.has(value.reason as SelectorFeedDiagnosticReason)
