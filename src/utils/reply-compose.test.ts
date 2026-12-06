@@ -6,6 +6,7 @@ import {
   isPlatformPostDetailUrl,
   openReplyComposerIfOnPostPage,
   parseMastodonStatusIdFromUrl,
+  parseMisskeyNoteIdFromUrl,
 } from './reply-compose';
 
 vi.mock('./web-action-pacing', () => ({
@@ -37,6 +38,14 @@ describe('reply compose helpers', () => {
     expect(parseMastodonStatusIdFromUrl('https://mastodon.social/@alice/1234567890')).toBe('1234567890');
     expect(parseMastodonStatusIdFromUrl('https://mastodon.social/users/alice/statuses/1234567890')).toBe('1234567890');
     expect(parseMastodonStatusIdFromUrl('https://mastodon.social/home')).toBeUndefined();
+  });
+
+  it('parses Misskey note ids for API reply posting', () => {
+    expect(parseMisskeyNoteIdFromUrl('https://misskey.io/notes/9abc12345')).toBe('9abc12345');
+    expect(parseMisskeyNoteIdFromUrl('https://misskey.example/notes/AbC123/')).toBe('AbC123');
+    expect(parseMisskeyNoteIdFromUrl('https://misskey.io/home')).toBeUndefined();
+    expect(parseMisskeyNoteIdFromUrl('https://misskey.io/notes/')).toBeUndefined();
+    expect(parseMisskeyNoteIdFromUrl('not-a-url')).toBeUndefined();
   });
 
   it('finds enabled reply buttons by aria-label', () => {

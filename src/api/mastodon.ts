@@ -22,6 +22,39 @@ import type { MastodonCredentials } from '../utils/api-credentials';
 import { resolveAttachmentToBytes } from '../utils/attachment';
 import type { ApiPostInput, ApiPostResult, ApiTestResult } from './types';
 
+const MEDIA_POLL_INITIAL_DELAY_MS = 1000;
+const MEDIA_POLL_BACKOFF_FACTOR = 1.5;
+const MEDIA_POLL_MAX_DELAY_MS = 5000;
+const MEDIA_POLL_TIMEOUT_MS = 120_000;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function waitForMediaReady(creds: MastodonCredentials, id: string): Promise<void> {
+  const deadline = Date.now() + MEDIA_POLL_TIMEOUT_MS;
+  let delayMs = MEDIA_POLL_INITIAL_DELAY_MS;
+
+  while (true) {
+    const remainingMs = deadline - Date.now();
+    if (remainingMs <= 0) {
+      throw new Error('media processing timed out');
+    }
+    await sleep(Math.min(delayMs, remainingMs));
+
+    const res = await fetch(`${creds.instance}/api/v1/media/${id}`, {
+      headers: { Authorization: `Bearer ${creds.accessToken}` },
+    });
+    if (res.status === 200) return;
+    if (res.status === 206) {
+      delayMs = Math.min(Math.round(delayMs * MEDIA_POLL_BACKOFF_FACTOR), MEDIA_POLL_MAX_DELAY_MS);
+      continue;
+    }
+    const detail = await res.text().catch(() => '');
+    throw new Error(`media processing ${res.status}: ${detail.slice(0, 200)}`);
+  }
+}
+
 async function uploadMedia(
   creds: MastodonCredentials,
   bytes: Uint8Array,
@@ -44,6 +77,9 @@ async function uploadMedia(
   }
   const data = (await res.json()) as { id?: string };
   if (!data.id) throw new Error('uploadMedia: no id in response');
+  if (res.status === 202) {
+    await waitForMediaReady(creds, data.id);
+  }
   return data.id;
 }
 

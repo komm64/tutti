@@ -58,6 +58,8 @@ describe('background platform strategy registry', () => {
 
     expect(canUseApiWithReplyUrl('mastodon', 'https://mastodon.social/@alice/123')).toBe(true);
     expect(canUseApiWithReplyUrl('mastodon', undefined)).toBe(false);
+    expect(canUseApiWithReplyUrl('misskey', 'https://misskey.io/notes/9abc12345')).toBe(true);
+    expect(canUseApiWithReplyUrl('misskey', undefined)).toBe(false);
     expect(canUseApiWithReplyUrl('bluesky', 'https://bsky.app/profile/alice/post/abc')).toBe(false);
   });
 

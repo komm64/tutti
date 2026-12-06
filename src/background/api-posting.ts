@@ -13,7 +13,10 @@ import type { ApiPostResult } from '../api/types';
 import { getLastSeenUsers } from '../storage/platform-users';
 import { getApiCredentials } from '../utils/api-credentials';
 import { log } from '../utils/logger';
-import { parseMastodonStatusIdFromUrl } from '../utils/reply-compose';
+import {
+  parseMastodonStatusIdFromUrl,
+  parseMisskeyNoteIdFromUrl,
+} from '../utils/reply-compose';
 import { waitForWebActionPacing } from '../utils/web-action-pacing';
 
 export type ApiPostingVisibility = 'public' | 'unlisted' | 'private' | 'direct';
@@ -106,11 +109,18 @@ export async function tryMisskeyApiPost({
   images,
   cw,
   visibility,
+  replyToUrl,
 }: ApiPostingInput): Promise<ApiPostResult | 'no-credentials'> {
   const creds = await getApiCredentials();
   if (creds.misskey) {
     await waitForWebActionPacing('submit');
-    return await postMisskeyApi(creds.misskey, { text, images, cw, visibility });
+    return await postMisskeyApi(creds.misskey, {
+      text,
+      images,
+      cw,
+      visibility,
+      replyToId: replyToUrl ? parseMisskeyNoteIdFromUrl(replyToUrl) : undefined,
+    });
   }
   return 'no-credentials';
 }

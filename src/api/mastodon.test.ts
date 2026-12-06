@@ -24,6 +24,7 @@ describe('mastodon postViaApi (v0.4.87)', () => {
     vi.stubGlobal('fetch', fetchSpy);
   });
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -116,5 +117,107 @@ describe('mastodon postViaApi (v0.4.87)', () => {
     expect(result.success).toBe(false);
     expect(result.uncertain).toBeUndefined();
     expect(result.error).toContain('statuses 401');
+  });
+
+  it('does not poll /api/v1/media when upload returns 200', async () => {
+    const result = await postViaApi(creds, {
+      text: 'sync media',
+      images: [{ name: 't.jpg', type: 'image/jpeg', data: 'aGVsbG8=' }],
+    });
+    expect(result.success).toBe(true);
+    const pollCalls = fetchSpy.mock.calls.filter(([u]) => String(u).includes('/api/v1/media/'));
+    expect(pollCalls).toHaveLength(0);
+  });
+
+  it('polls /api/v1/media on 202 until 200 (through 206) then posts status', async () => {
+    vi.useFakeTimers();
+    let pollCount = 0;
+    fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/api/v2/media')) {
+        return new Response(JSON.stringify({ id: 'mid-async' }), { status: 202 });
+      }
+      if (url.endsWith('/api/v1/media/mid-async')) {
+        pollCount += 1;
+        expect((init?.headers as Record<string, string>)?.Authorization).toBe('Bearer test-token');
+        if (pollCount === 1) return new Response(null, { status: 206 });
+        return new Response(JSON.stringify({ id: 'mid-async' }), { status: 200 });
+      }
+      if (url.endsWith('/api/v1/statuses')) {
+        return new Response(JSON.stringify({ url: 'https://example.social/@u/2' }), { status: 200 });
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    });
+
+    const promise = postViaApi(creds, {
+      text: 'async media',
+      images: [{ name: 'v.mp4', type: 'video/mp4', data: 'aGVsbG8=' }],
+    });
+    await vi.runAllTimersAsync();
+    const result = await promise;
+
+    expect(result).toEqual({ success: true, postUrl: 'https://example.social/@u/2' });
+    expect(pollCount).toBe(2);
+    const statusesCall = fetchSpy.mock.calls.find(([u]) => String(u).endsWith('/api/v1/statuses'));
+    expect(statusesCall).toBeDefined();
+    const body = JSON.parse(String(statusesCall![1]!.body));
+    expect(body.media_ids).toEqual(['mid-async']);
+  });
+
+  it('fails without uncertain and skips statuses when media polling returns an error status', async () => {
+    vi.useFakeTimers();
+    fetchSpy.mockImplementation(async (url: string) => {
+      if (url.endsWith('/api/v2/media')) {
+        return new Response(JSON.stringify({ id: 'mid-err' }), { status: 202 });
+      }
+      if (url.endsWith('/api/v1/media/mid-err')) {
+        return new Response('processing failed', { status: 422 });
+      }
+      if (url.endsWith('/api/v1/statuses')) {
+        return new Response(JSON.stringify({ url: 'https://example.social/@u/3' }), { status: 200 });
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    });
+
+    const promise = postViaApi(creds, {
+      text: 'bad media',
+      images: [{ name: 'v.mp4', type: 'video/mp4', data: 'aGVsbG8=' }],
+    });
+    await vi.runAllTimersAsync();
+    const result = await promise;
+
+    expect(result.success).toBe(false);
+    expect(result.uncertain).toBeUndefined();
+    expect(result.error).toBe('media processing 422: processing failed');
+    const statusesCall = fetchSpy.mock.calls.find(([u]) => String(u).endsWith('/api/v1/statuses'));
+    expect(statusesCall).toBeUndefined();
+  });
+
+  it('fails with timeout without uncertain when media stays 206 past 120s', async () => {
+    vi.useFakeTimers();
+    fetchSpy.mockImplementation(async (url: string) => {
+      if (url.endsWith('/api/v2/media')) {
+        return new Response(JSON.stringify({ id: 'mid-slow' }), { status: 202 });
+      }
+      if (url.endsWith('/api/v1/media/mid-slow')) {
+        return new Response(null, { status: 206 });
+      }
+      if (url.endsWith('/api/v1/statuses')) {
+        return new Response(JSON.stringify({ url: 'https://example.social/@u/4' }), { status: 200 });
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    });
+
+    const promise = postViaApi(creds, {
+      text: 'slow media',
+      images: [{ name: 'v.mp4', type: 'video/mp4', data: 'aGVsbG8=' }],
+    });
+    await vi.advanceTimersByTimeAsync(125_000);
+    const result = await promise;
+
+    expect(result.success).toBe(false);
+    expect(result.uncertain).toBeUndefined();
+    expect(result.error).toBe('media processing timed out');
+    const statusesCall = fetchSpy.mock.calls.find(([u]) => String(u).endsWith('/api/v1/statuses'));
+    expect(statusesCall).toBeUndefined();
   });
 });

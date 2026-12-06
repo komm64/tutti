@@ -26,11 +26,13 @@ async function uploadFile(
   bytes: Uint8Array,
   mimeType: string,
   filename: string,
+  comment?: string,
 ): Promise<string> {
   const fd = new FormData();
   // Misskey は token を form field でも accept する (header より楽)
   fd.append('i', creds.accessToken);
   fd.append('file', new Blob([bytes as BlobPart], { type: mimeType }), filename);
+  if (comment) fd.append('comment', comment);
   const res = await fetch(`${creds.instance}/api/drive/files/create`, {
     method: 'POST',
     body: fd,
@@ -53,7 +55,7 @@ export async function postViaApi(
     const fileIds: string[] = [];
     for (const m of input.images ?? []) {
       const bytes = await resolveAttachmentToBytes(m);
-      const id = await uploadFile(creds, bytes, m.type, m.name || `tutti-${Date.now()}`);
+      const id = await uploadFile(creds, bytes, m.type, m.name || `tutti-${Date.now()}`, m.alt);
       fileIds.push(id);
     }
 
@@ -73,6 +75,7 @@ export async function postViaApi(
     };
     if (fileIds.length > 0) body['fileIds'] = fileIds;
     if (input.cw) body['cw'] = input.cw;
+    if (input.replyToId) body['replyId'] = input.replyToId;
 
     noteRequestInFlight = true;
     const res = await fetch(`${creds.instance}/api/notes/create`, {
