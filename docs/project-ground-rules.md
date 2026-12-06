@@ -84,3 +84,20 @@ Tutti currently does not support simultaneous image + video output from the
 popup. If a user supplies mixed image/video files, the popup normalizes that
 draft to video-only. Keep that behavior covered by unit tests unless the product
 intentionally changes to true mixed-media posting.
+
+## Release Unit Rule (tutti-issues#81)
+
+One update ships exactly one of:
+
+- a patch release that fixes one user-facing problem, or
+- a refactor release that reorganizes one internal responsibility with no behavior change.
+
+Do not mix: bug fix + broad refactor, selector update + posting-flow change,
+posting-behavior changes on several SNS, UI work + background/inject-helper work,
+or an unverified refactor + CWS release.
+
+For posting/media/URL-capture changes, run the Surface gate on the same build
+before CWS upload, with the target platform/case in `post` mode, and keep the
+summary JSON (version, platforms, cases, mode, result summary, generatedAt).
+Large refactors follow the strangler pattern: characterization test first,
+move one platform or responsibility at a time, Surface-check, then continue.
