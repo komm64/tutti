@@ -18,17 +18,13 @@ import { retryDetachedClick } from '../src/utils/retry-detached-click';
 import { settleThreadsPost } from '../src/utils/threads-post-settlement';
 import { fetchLatestThreadsPostUrl, normalizeThreadsPostUrl } from '../src/utils/threads-profile';
 import { waitForWebActionPacing } from '../src/utils/web-action-pacing';
+import {
+  THREADS_POST_BUTTON_TEXTS,
+  findThreadsComposerTrigger,
+  findThreadsDialogPostButton,
+  findThreadsInlineComposerPrompt,
+} from '../src/utils/threads-composer-selectors';
 
-// tutti-issues#111: アラビア語 UI では Post = "نشر"、Create = "إنشاء"。
-const THREADS_POST_BUTTON_TEXTS = ['Post', '投稿', '投稿する', 'Post now', 'نشر'];
-const THREADS_COMPOSER_PROMPT_TEXTS = [
-  'New thread',
-  '新しいスレッド',
-  "What's new?",
-  '新規投稿',
-  '新しい投稿',
-];
-const THREADS_COMPOSER_TRIGGER_TEXTS = [...THREADS_COMPOSER_PROMPT_TEXTS, 'Create', 'إنشاء'];
 const THREADS_COMPOSER_PROMPT_WAIT_MS = 3_000;
 const THREADS_URL_CAPTURE_TIMEOUT_MS = 25_000;
 
@@ -76,7 +72,7 @@ async function runPost(
     clickInMainWorld: true,
   });
   if (!replyContinuation) {
-    await ensureThreadsComposerOpen(sel.textarea);
+    await ensureThreadsComposerOpen(sel.textarea, postingUser);
   }
   const textareaSelector = replyContinuation ? replyTextareaSelector : sel.textarea;
   const dropTargetSelector = replyContinuation
@@ -99,9 +95,8 @@ async function runPost(
     requireMediaPreview: hasMedia,
     beforeDropDelayMs: hasMedia ? 5000 : undefined,
     beforeSubmit: hasMedia ? () => assertThreadsMediaAttached(hasVideo ? 30_000 : 10_000) : undefined,
-    clickPostButton: () => clickLiveThreadsButton(
-      '[role="dialog"] [role="button"], [role="dialog"] button',
-      THREADS_POST_BUTTON_TEXTS,
+    clickPostButton: () => clickLiveThreadsElement(
+      () => findThreadsDialogPostButton(document, { requireEnabled: true }),
       false,
     ),
   });
@@ -190,21 +185,21 @@ async function runPost(
   };
 }
 
-async function ensureThreadsComposerOpen(textareaSelector: string): Promise<void> {
+async function ensureThreadsComposerOpen(
+  textareaSelector: string,
+  postingUser?: string | null,
+): Promise<void> {
   if (document.querySelector(textareaSelector)) return;
 
   // The wide layout's sidebar Create can open a floating composer that is not a
   // dialog. Give the inline prompt a moment to render before falling back to
   // Create, which the compact layout needs (it has no inline prompt).
   await waitForCondition<HTMLElement>(
-    () => findLiveThreadsButton('[role="button"], button', THREADS_COMPOSER_PROMPT_TEXTS),
+    () => findThreadsInlineComposerPrompt(document, postingUser),
     { timeoutMs: THREADS_COMPOSER_PROMPT_WAIT_MS, intervalMs: 100 },
   );
   await retryDetachedClick(
-    () => clickLiveThreadsButton(
-      '[role="button"], button',
-      THREADS_COMPOSER_TRIGGER_TEXTS,
-    ),
+    () => clickLiveThreadsElement(() => findThreadsComposerTrigger(document, postingUser)),
     () => sleep(150),
   );
   const textarea = await waitForCondition<HTMLElement>(
@@ -216,16 +211,15 @@ async function ensureThreadsComposerOpen(textareaSelector: string): Promise<void
   }
 }
 
-async function clickLiveThreadsButton(
-  selector: string,
-  texts: readonly string[],
+async function clickLiveThreadsElement(
+  finder: () => HTMLElement | null,
   pace = true,
 ): Promise<void> {
   if (pace) {
     await waitForWebActionPacing('interaction');
   }
   const target = await waitForCondition<HTMLElement>(
-    () => findLiveThreadsButton(selector, texts),
+    finder,
     { timeoutMs: 12_000, intervalMs: 100 },
   );
   if (!target) throw new Error('Threads click target not found');
@@ -241,28 +235,6 @@ async function clickLiveThreadsButton(
   } finally {
     target.removeAttribute('data-tutti-click-marker');
   }
-}
-
-function findLiveThreadsButton(
-  selector: string,
-  texts: readonly string[],
-): HTMLElement | null {
-  // texts は優先順。複数一致したら list の前にある label を選ぶ。
-  let best: HTMLElement | null = null;
-  let bestRank = Infinity;
-  for (const element of document.querySelectorAll<HTMLElement>(selector)) {
-    const values = [
-      element.textContent,
-      element.getAttribute('aria-label'),
-      element.getAttribute('title'),
-    ].map((value) => (value ?? '').replace(/\s+/g, ' ').replace(/’/g, "'").trim());
-    const rank = Math.min(...values.map((value) => (value ? texts.indexOf(value) : -1)).filter((i) => i >= 0));
-    if (rank >= bestRank) continue;
-    if (isDisabled(element) || element.getClientRects().length === 0) continue;
-    best = element;
-    bestRank = rank;
-  }
-  return best;
 }
 
 async function assertThreadsMediaAttached(timeoutMs: number): Promise<void> {
@@ -311,12 +283,8 @@ async function captureThreadsPostUrlWithinBudget(
  *   2. テキスト内容 "Post"/"投稿"/"投稿する" の完全一致(複数あれば最後)
  */
 function findThreadsPostButton(): HTMLElement | null {
-  const dialogs = Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"]'));
-  for (const dialog of dialogs) {
-    const scoped = Array.from(dialog.querySelectorAll<HTMLElement>('button, [role="button"]'))
-      .find((el) => THREADS_POST_BUTTON_TEXTS.includes((el.textContent ?? '').trim()));
-    if (scoped) return scoped;
-  }
+  const dialogButton = findThreadsDialogPostButton(document);
+  if (dialogButton) return dialogButton;
   for (const sel of [
     '[aria-label="Post"]',
     '[aria-label="投稿"]',
@@ -325,11 +293,7 @@ function findThreadsPostButton(): HTMLElement | null {
     const el = document.querySelector<HTMLElement>(sel);
     if (el) return el;
   }
-  return findClickableByText(THREADS_POST_BUTTON_TEXTS);
-}
-
-function isDisabled(el: HTMLElement): boolean {
-  return el.getAttribute('aria-disabled') === 'true' || (el as HTMLButtonElement).disabled === true;
+  return findClickableByText([...THREADS_POST_BUTTON_TEXTS]);
 }
 
 function isThreadsDraftOpen(text: string, textareaSelector: string): boolean {
