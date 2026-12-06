@@ -28,6 +28,15 @@ export function parseMastodonStatusIdFromUrl(url: string): string | undefined {
   }
 }
 
+export function parseMisskeyNoteIdFromUrl(url: string): string | undefined {
+  try {
+    const path = new URL(url).pathname;
+    return path.match(/^\/notes\/([a-zA-Z0-9]+)(?:\/)?$/)?.[1];
+  } catch {
+    return undefined;
+  }
+}
+
 export async function openReplyComposerIfOnPostPage(
   platform: Extract<PlatformId, 'mastodon' | 'threads'>,
   textareaSelector: string,

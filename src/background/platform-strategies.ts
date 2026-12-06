@@ -145,6 +145,7 @@ export const backgroundPlatformStrategies: Record<PlatformId, BackgroundPlatform
     parsePostId: ({ pathname }) => pathname.match(/\/notes\/([a-zA-Z0-9]+)/)?.[1] ?? null,
     apiPost: tryMisskeyApiPost,
     apiCredentialKey: 'misskey',
+    apiReplyContinuation: true,
     verifyPost: verifyMisskeyPost,
     capturePostUrl: capturePostUrlWithGenericFlow,
   },
