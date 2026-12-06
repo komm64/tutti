@@ -166,11 +166,11 @@ describe('selector override feed runtime contract', () => {
 
   it.each([
     {
-      name: 'HTTP failure',
-      fetchImpl: async () => jsonResponse({}, 503),
+      name: 'HTTP 404',
+      fetchImpl: async () => jsonResponse({}, 404),
       reason: 'http-error',
-      error: 'HTTP 503',
-      diagnostic: { httpStatus: 503 },
+      error: 'HTTP 404',
+      diagnostic: { httpStatus: 404 },
     },
     {
       name: 'invalid JSON',
@@ -183,15 +183,6 @@ describe('selector override feed runtime contract', () => {
       } as unknown as Response),
       reason: 'invalid-json',
       error: 'invalid JSON',
-      diagnostic: {},
-    },
-    {
-      name: 'network failure',
-      fetchImpl: async () => {
-        throw new TypeError('network unavailable');
-      },
-      reason: 'network-error',
-      error: 'network unavailable',
       diagnostic: {},
     },
   ])('clears stale caches on $name', async ({
@@ -209,6 +200,44 @@ describe('selector override feed runtime contract', () => {
     expect(store.selectorOverridesFetchedAt).toBeNull();
     expect(await getSelectorFeedDiagnostics()).toEqual({
       status: 'fallback',
+      reason,
+      checkedAt: expect.any(Number),
+      ...diagnostic,
+    });
+  });
+
+  it.each([
+    {
+      name: 'network failure',
+      fetchImpl: async () => {
+        throw new TypeError('network unavailable');
+      },
+      reason: 'network-error',
+      error: 'network unavailable',
+      diagnostic: {},
+    },
+    ...[408, 429, 500, 503].map((status) => ({
+      name: `HTTP ${status}`,
+      fetchImpl: async () => jsonResponse({}, status),
+      reason: 'http-error',
+      error: `HTTP ${status}`,
+      diagnostic: { httpStatus: status },
+    })),
+  ])('keeps the last valid cached overrides on transient $name', async ({
+    fetchImpl,
+    reason,
+    error,
+    diagnostic,
+  }) => {
+    vi.stubGlobal('fetch', vi.fn(fetchImpl));
+
+    await expect(fetchOverridesFrom('https://example.com/selectors.json'))
+      .resolves.toEqual({ ok: false, error });
+    expect(await getOverrides()).toEqual({ x: { textarea: '.stale-selector' } });
+    expect(await getVideoConstraintsOverrides()).toEqual({ bluesky: { maxBytes: 1 } });
+    expect(store.selectorOverridesFetchedAt).toBe(123);
+    expect(await getSelectorFeedDiagnostics()).toEqual({
+      status: 'kept-cache',
       reason,
       checkedAt: expect.any(Number),
       ...diagnostic,
