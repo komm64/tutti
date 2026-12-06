@@ -82,4 +82,28 @@ describe('pickTikTokStudioVideoUrl', () => {
       postedAt,
     )).toBe(`https://www.tiktok.com/@tester/video/${OCT_28}`);
   });
+
+  it('matches Arabic caption with leading emoji, BiDi marks, or filename prefix (tutti-issues#134)', () => {
+    const arabicCaption = '🔥 ملخص أهم أحداث الـ 24 ساعة\nتفاصيل إضافية';
+    // Leading emoji dropped + RTL mark inserted by Studio list
+    expect(pickTikTokStudioVideoUrl(
+      [link(OCT_28, '\u200Fملخص أهم أحداث الـ 24 ساعة تفاصيل إضافية')],
+      arabicCaption,
+      postedAt,
+    )).toBe(`https://www.tiktok.com/@tester/video/${OCT_28}`);
+
+    // Pre-filled filename prefix before caption
+    expect(pickTikTokStudioVideoUrl(
+      [link(OCT_28, 'clip_01 🔥 ملخص أهم أحداث الـ 24 ساعة')],
+      arabicCaption,
+      postedAt,
+    )).toBe(`https://www.tiktok.com/@tester/video/${OCT_28}`);
+
+    // Truncated with ellipsis in Studio list
+    expect(pickTikTokStudioVideoUrl(
+      [link(OCT_28, '🔥 ملخص أهم أحداث…')],
+      arabicCaption,
+      postedAt,
+    )).toBe(`https://www.tiktok.com/@tester/video/${OCT_28}`);
+  });
 });
