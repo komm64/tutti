@@ -32,7 +32,6 @@ import type {
   ImageAttachment,
   Message,
   PlatformId,
-  PostImplementationPath,
   PostResultMessage,
 } from '../messages';
 import { initLogLevelFromSettings, log } from './logger';
@@ -69,7 +68,6 @@ export interface BootstrapOptions<S extends Record<string, string>> {
     images: ImageAttachment[] | undefined,
     dryRun: boolean | undefined,
     textChunks: string[] | undefined,
-    implementationPath: PostImplementationPath | undefined,
     expectedUser: string | undefined,
   ) => Promise<PostResultMessage>;
   /**
@@ -163,7 +161,6 @@ export function bootstrapContentScript<S extends Record<string, string>>(
           msg.images,
           msg.dryRun,
           msg.textChunks,
-          msg.implementationPath,
           msg.expectedUser,
         );
         sendResponse({

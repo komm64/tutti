@@ -1,4 +1,4 @@
-import type { ImageAttachment, PostImplementationPath } from '../messages';
+import type { ImageAttachment } from '../messages';
 import { sleep, waitForElement, waitForStableCondition } from './dom';
 import { t } from './i18n';
 import { log } from './logger';
@@ -98,7 +98,6 @@ export async function injectImages(
     requireMediaAccepted?: boolean;
     requireMediaPreview?: boolean;
     requireUploadComplete?: boolean;
-    implementationPath?: PostImplementationPath;
     requestPostingWindowMediaFocus?: boolean;
     webActionPacing?: () => Promise<unknown>;
   } = {},
@@ -166,11 +165,6 @@ export async function injectImages(
     `media attach input accepted: files=${result.fileCount ?? rawImages.length} ` +
     `uploads=${result.uploadCount ?? 0} preview=${result.acceptedByPreview === true}`,
   );
-  // helper が in-flight = 0 + quiet 800ms を確認した直後。少し追加で
-  // SNS フロントエンドの thumbnail 描画反映を待つ
-  if (options.implementationPath !== 'next') {
-    await sleep(300);
-  }
 }
 
 async function setPostingWindowMediaFocus(phase: 'acquire' | 'release'): Promise<void> {
@@ -230,7 +224,6 @@ export async function injectTumblrTextIntoElement(
 export async function injectTagList(
   tags: string[],
   inputSelector: string,
-  options: { implementationPath?: PostImplementationPath } = {},
 ): Promise<void> {
   await waitForElement<HTMLElement>(inputSelector, 5000);
   await waitForWebActionPacing('input');
@@ -242,9 +235,6 @@ export async function injectTagList(
   });
   if (!result.ok) {
     throw new Error(result.error ?? t('runtimeTagInjectFailed'));
-  }
-  if (options.implementationPath !== 'next') {
-    await sleep(200);
   }
 }
 
@@ -296,24 +286,19 @@ export async function dropImages(
     requireMediaPreview?: boolean;
     requireUploadComplete?: boolean;
     beforeDropDelayMs?: number;
-    implementationPath?: PostImplementationPath;
     webActionPacing?: () => Promise<unknown>;
   } = {},
 ): Promise<void> {
   await waitForElement<HTMLElement>(dropTargetSelector, 5000);
   if (options.beforeDropDelayMs && options.beforeDropDelayMs > 0) {
-    if (options.implementationPath === 'next') {
-      await waitForStableCondition(
-        () => document.querySelector<HTMLElement>(dropTargetSelector),
-        {
-          timeoutMs: options.beforeDropDelayMs,
-          quietMs: 150,
-          intervalMs: 50,
-        },
-      );
-    } else {
-      await sleep(options.beforeDropDelayMs);
-    }
+    await waitForStableCondition(
+      () => document.querySelector<HTMLElement>(dropTargetSelector),
+      {
+        timeoutMs: options.beforeDropDelayMs,
+        quietMs: 150,
+        intervalMs: 50,
+      },
+    );
   }
   const hasVideo = rawImages.some((m) => m.type.startsWith('video/'));
   log.info(`media attach drop start: files=${rawImages.length} video=${hasVideo}`);
@@ -349,7 +334,4 @@ export async function dropImages(
     `media attach drop accepted: files=${result.fileCount ?? rawImages.length} ` +
     `uploads=${result.uploadCount ?? 0} preview=${result.acceptedByPreview === true}`,
   );
-  if (options.implementationPath !== 'next') {
-    await sleep(300);
-  }
 }

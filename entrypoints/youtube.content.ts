@@ -1,7 +1,6 @@
 import { log } from '../src/utils/logger';
 import type {
   ImageAttachment,
-  PostImplementationPath,
   PostResultMessage,
 } from '../src/messages';
 import {
@@ -114,8 +113,6 @@ async function runPost(
   text: string,
   images?: ImageAttachment[],
   dryRun?: boolean,
-  _textChunks?: string[],
-  implementationPath?: PostImplementationPath,
 ): Promise<PostResultMessage> {
   log.info(`YouTube runPost: dryRun=${dryRun} media=${images?.length ?? 0}`);
   const video = images?.find((m) => m.type.startsWith('video/'));
@@ -165,7 +162,7 @@ async function runPost(
     {
       name: 'inject-video',
       action: async () => {
-        await injectImages([video], sel.fileInput, { implementationPath });
+        await injectImages([video], sel.fileInput);
       },
       settleMs: 200,
       waitAfterAction: async () => {},
@@ -265,7 +262,7 @@ async function runPost(
           return;
         }
         try {
-            await injectTagList(tags, sel.tagInput, { implementationPath });
+            await injectTagList(tags, sel.tagInput);
           log.info(`YouTube: ${tags.length} 個の tag を chip 化`);
         } catch (e) {
           log.warn(`YouTube: tag commit 失敗: ${e instanceof Error ? e.message : String(e)}`);
@@ -362,7 +359,6 @@ async function runPost(
       allowDisabledInPreview: true,
     },
     dryRun,
-    implementationPath,
   });
 
   let url: string | undefined;

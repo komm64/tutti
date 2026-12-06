@@ -1,13 +1,12 @@
 import { log } from '../src/utils/logger';
 import type {
   ImageAttachment,
-  PostImplementationPath,
   PostResultMessage,
 } from '../src/messages';
 import { TIKTOK_SELECTORS, buildTikTokCaption, tiktokAdapter } from '../src/adapters/tiktok';
 import { executeMultiStepFlow, type Step } from '../src/utils/step-runner';
 import { injectImages, injectTextIntoElement } from '../src/utils/image';
-import { sleep, waitForCondition, waitForElement } from '../src/utils/dom';
+import { waitForCondition, waitForElement } from '../src/utils/dom';
 import { waitForPostUrl } from '../src/utils/url-capture';
 import { resolveSelectors } from '../src/utils/selector-overrides';
 import { bootstrapContentScript } from '../src/utils/content-script-bootstrap';
@@ -59,8 +58,6 @@ async function runPost(
   text: string,
   images?: ImageAttachment[],
   dryRun?: boolean,
-  _textChunks?: string[],
-  implementationPath?: PostImplementationPath,
 ): Promise<PostResultMessage> {
   log.info(`TikTok runPost: dryRun=${dryRun} media=${images?.length ?? 0}`);
   const video = images?.find((m) => m.type.startsWith('video/'));
@@ -99,7 +96,7 @@ async function runPost(
           const buttonHint = buttons ? ` [visible buttons: ${buttons}]` : '';
           throw new Error(`file input not found on ${location.pathname}${buttonHint}`);
         }
-        await injectImages([video], sel.fileInput, { implementationPath });
+        await injectImages([video], sel.fileInput);
       },
       // upload + caption form 描画。30s 程度かかることもあるので長め
       settleMs: 200,
@@ -116,7 +113,6 @@ async function runPost(
         await setTikTokCaption(
           caption,
           sel.captionEditor,
-          implementationPath,
         );
       },
       settleMs: 500,
@@ -145,7 +141,6 @@ async function runPost(
       afterClickDelayMs: 250,
     },
     dryRun,
-    implementationPath,
   });
 
   // dryRun でなければ個別の post URL への遷移を待つ。
@@ -176,7 +171,6 @@ async function runPost(
 async function setTikTokCaption(
   caption: string,
   selector: string,
-  implementationPath?: PostImplementationPath,
 ): Promise<void> {
   let lastError: string | undefined;
   for (let attempt = 1; attempt <= 3; attempt += 1) {
@@ -186,14 +180,10 @@ async function setTikTokCaption(
       lastError = e instanceof Error ? e.message : String(e);
     }
 
-    if (implementationPath === 'next') {
-      await waitForCondition<boolean>(
-        () => captionMatches(readTikTokCaption(selector), caption) || null,
-        { timeoutMs: 500, intervalMs: 25 },
-      );
-    } else {
-      await sleep(500);
-    }
+    await waitForCondition<boolean>(
+      () => captionMatches(readTikTokCaption(selector), caption) || null,
+      { timeoutMs: 500, intervalMs: 25 },
+    );
     const visible = readTikTokCaption(selector);
     if (captionMatches(visible, caption)) return;
 
@@ -202,14 +192,10 @@ async function setTikTokCaption(
       : `caption was not cleared after inject attempt ${attempt}: "${visible.slice(0, 80)}"`;
     log.warn(`TikTok: ${lastError}`);
     await injectTextIntoElement('', selector).catch(() => {});
-    if (implementationPath === 'next') {
-      await waitForCondition<boolean>(
-        () => captionMatches(readTikTokCaption(selector), '') || null,
-        { timeoutMs: 300, intervalMs: 25 },
-      );
-    } else {
-      await sleep(300);
-    }
+    await waitForCondition<boolean>(
+      () => captionMatches(readTikTokCaption(selector), '') || null,
+      { timeoutMs: 300, intervalMs: 25 },
+    );
   }
   throw new Error(lastError ?? 'TikTok caption injection failed');
 }

@@ -2,7 +2,6 @@ import { log } from '../src/utils/logger';
 import { isBlueskyPublishIdle } from '../src/utils/bluesky-publish';
 import type {
   ImageAttachment,
-  PostImplementationPath,
   PostResultMessage,
 } from '../src/messages';
 import { BLUESKY_EDITOR_SELECTOR, BLUESKY_SELECTORS, blueskyAdapter } from '../src/adapters/bluesky';
@@ -110,7 +109,6 @@ async function executeBlueskyInlineThread(
   chunks: string[],
   images: ImageAttachment[] | undefined,
   dryRun: boolean | undefined,
-  implementationPath: PostImplementationPath | undefined,
 ): Promise<void> {
   const hasVideo = !!images?.some((image) => image.type.startsWith('video/'));
   // 最初の textarea の wait (compose modal のロード待ち)
@@ -120,15 +118,11 @@ async function executeBlueskyInlineThread(
   // /intent/compose?text= で chunk 0 は通常 prefill 済み。再注入すると TipTap が
   // 既存本文へ追記して重複するため、空または不一致の場合だけ補完する。
   const normalizeText = (value: string) => value.replace(/\s+/g, ' ').trim();
-  if (implementationPath === 'next') {
-    await waitForStableEditableText(sel.textarea, chunks[0]!, {
-      timeoutMs: 300,
-      quietMs: 75,
-      intervalMs: 25,
-    });
-  } else {
-    await sleep(300);
-  }
+  await waitForStableEditableText(sel.textarea, chunks[0]!, {
+    timeoutMs: 300,
+    quietMs: 75,
+    intervalMs: 25,
+  });
   const currentTextarea0 =
     document.querySelector<HTMLElement>(sel.textarea) ?? textarea0;
   if (
@@ -137,15 +131,11 @@ async function executeBlueskyInlineThread(
   ) {
     await injectTextIntoElement(chunks[0]!, sel.textarea);
   }
-  if (implementationPath === 'next') {
-    await waitForStableEditableText(sel.textarea, chunks[0]!, {
-      timeoutMs: 500,
-      quietMs: 100,
-      intervalMs: 25,
-    });
-  } else {
-    await sleep(500);
-  }
+  await waitForStableEditableText(sel.textarea, chunks[0]!, {
+    timeoutMs: 500,
+    quietMs: 100,
+    intervalMs: 25,
+  });
 
   // images は最初の chunk にだけ attach
   if (images && images.length > 0) {
@@ -153,7 +143,6 @@ async function executeBlueskyInlineThread(
       images,
       sel,
       hasVideo,
-      implementationPath,
     );
   }
 
@@ -173,19 +162,15 @@ async function executeBlueskyInlineThread(
     const marker = `tutti-bsky-chunk-${i}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     target.setAttribute('data-tutti-marker', marker);
     await injectTextIntoElement(chunks[i]!, `[data-tutti-marker="${marker}"]`);
-    if (implementationPath === 'next') {
-      await waitForStableEditableText(
-        `[data-tutti-marker="${marker}"]`,
-        chunks[i]!,
-        {
-          timeoutMs: 300,
-          quietMs: 75,
-          intervalMs: 25,
-        },
-      );
-    } else {
-      await sleep(300);
-    }
+    await waitForStableEditableText(
+      `[data-tutti-marker="${marker}"]`,
+      chunks[i]!,
+      {
+        timeoutMs: 300,
+        quietMs: 75,
+        intervalMs: 25,
+      },
+    );
   }
 
   // Post button (preview なら highlight、 autoPost なら click)
@@ -308,7 +293,6 @@ async function runPost(
   images?: ImageAttachment[],
   dryRun?: boolean,
   textChunks?: string[],
-  implementationPath?: PostImplementationPath,
 ): Promise<PostResultMessage> {
   const sel = await resolveSelectors('bluesky', BLUESKY_SELECTORS);
   const hasVideo = !!images?.some((image) => image.type.startsWith('video/'));
@@ -323,7 +307,6 @@ async function runPost(
       textChunks,
       images,
       dryRun,
-      implementationPath,
     );
   } else {
     if (images && images.length > 0) {
@@ -331,7 +314,6 @@ async function runPost(
         images,
         sel,
         hasVideo,
-        implementationPath,
       );
     }
     await executePostFlow({
@@ -341,7 +323,6 @@ async function runPost(
       postButtonTexts: ['Publish', 'Post', '投稿', 'Publish post'],
       text,
       dryRun,
-      implementationPath,
       beforeSubmit: hasVideo ? assertBlueskyVideoAttached : undefined,
       clickPostButton: () => clickElementInMainWorld(sel.postButton, undefined, { pacing: false }),
     });
@@ -409,7 +390,6 @@ async function attachBlueskyMedia(
   images: ImageAttachment[],
   sel: typeof BLUESKY_SELECTORS,
   hasVideo: boolean,
-  implementationPath?: PostImplementationPath,
 ): Promise<void> {
   const order: Array<'input' | 'drop'> = hasVideo ? ['input', 'drop'] : ['drop', 'input'];
   let lastError: unknown;
@@ -421,14 +401,12 @@ async function attachBlueskyMedia(
         await injectImages(images, sel.fileInput, {
           requireVideoAccepted: hasVideo ? false : undefined,
           requireMediaAccepted: hasVideo ? false : undefined,
-          implementationPath,
         });
       } else {
         await dropImages(images, sel.dropTarget, {
           requireVideoAccepted: hasVideo ? false : undefined,
           requireMediaAccepted: hasVideo ? false : undefined,
           beforeDropDelayMs: hasVideo ? 500 : undefined,
-          implementationPath,
         });
       }
       if (hasVideo) await assertBlueskyVideoAttached(30_000);

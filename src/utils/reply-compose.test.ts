@@ -94,7 +94,6 @@ describe('reply compose helpers', () => {
     await expect(openReplyComposerIfOnPostPage(
       'mastodon',
       '.reply-editor',
-      { implementationPath: 'next' },
     )).resolves.toBe(true);
   });
 });

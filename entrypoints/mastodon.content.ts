@@ -1,7 +1,6 @@
 import { log } from '../src/utils/logger';
 import type {
   ImageAttachment,
-  PostImplementationPath,
   PostResultMessage,
 } from '../src/messages';
 import {
@@ -143,8 +142,6 @@ async function runPost(
   text: string,
   images?: ImageAttachment[],
   dryRun?: boolean,
-  _textChunks?: string[],
-  implementationPath?: PostImplementationPath,
 ): Promise<PostResultMessage> {
   const sel = await resolveSelectors('mastodon', MASTODON_SELECTORS);
   if (!dryRun) {
@@ -156,7 +153,6 @@ async function runPost(
 
   await openReplyComposerIfOnPostPage('mastodon', sel.textarea, {
     timeoutMs: 20_000,
-    implementationPath,
   });
 
   await executePostFlow({
@@ -173,7 +169,6 @@ async function runPost(
     text,
     images,
     dryRun,
-    implementationPath,
     composeInputTimeoutMs: 30000,
     postButtonTimeoutMs: 30000,
     beforeSubmit: images?.length ? waitForMastodonMediaProcessed : undefined,
