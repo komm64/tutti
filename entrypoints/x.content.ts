@@ -1,7 +1,6 @@
 import { log } from '../src/utils/logger';
 import type {
   ImageAttachment,
-  PostImplementationPath,
   PostResultMessage,
 } from '../src/messages';
 import {
@@ -120,7 +119,6 @@ async function runPost(
   images?: ImageAttachment[],
   dryRun?: boolean,
   textChunks?: string[],
-  implementationPath?: PostImplementationPath,
   expectedUser?: string,
 ): Promise<PostResultMessage> {
   const sel = await resolveSelectors('x', X_SELECTORS);
@@ -146,14 +144,12 @@ async function runPost(
       textChunks,
       images,
       dryRun,
-      implementationPath,
     );
   } else {
     submittedAt = await executeXSinglePost(
       text,
       images,
       dryRun,
-      implementationPath,
     );
   }
 
@@ -185,7 +181,6 @@ async function executeXSinglePost(
   text: string,
   images: ImageAttachment[] | undefined,
   dryRun: boolean | undefined,
-  implementationPath: PostImplementationPath | undefined,
 ): Promise<number | undefined> {
   const initialTextarea = await waitForXInitialTextarea(
     X_SINGLE_COMPOSE_READY_TIMEOUT_MS,
@@ -226,7 +221,6 @@ async function executeXSinglePost(
         requireMediaAccepted: true,
         requireMediaPreview: true,
         requireUploadComplete: true,
-        implementationPath,
         requestPostingWindowMediaFocus: dryRun !== true,
       });
       if (hasVideo) {
@@ -252,7 +246,6 @@ async function executeXSinglePost(
       await settleXEditorAfterMedia(
         composeRoot,
         0,
-        implementationPath,
         X_SINGLE_MEDIA_SETTLE_MS,
       );
     }
@@ -268,7 +261,6 @@ async function executeXSinglePost(
         textareaSelector,
         text,
         images && images.length > 0 ? 4 : 3,
-        implementationPath,
       );
     }
 
@@ -351,7 +343,6 @@ async function executeXInlineThread(
   chunks: string[],
   images: ImageAttachment[] | undefined,
   dryRun: boolean | undefined,
-  implementationPath: PostImplementationPath | undefined,
 ): Promise<number | undefined> {
   // X renders /compose/post either as a modal or as a full-page composer,
   // depending on viewport/experiment state. The route guard excludes the
@@ -393,7 +384,6 @@ async function executeXInlineThread(
         // Adding the next post while X is still uploading can strand the
         // video progress at 0% in an unfocused posting window.
         requireUploadComplete: true,
-        implementationPath,
         requestPostingWindowMediaFocus: dryRun !== true,
       });
       ({ root: composeRoot, marker: rootMarker } = await reacquireXComposeRoot(
@@ -406,7 +396,6 @@ async function executeXInlineThread(
       await settleXEditorAfterMedia(
         composeRoot,
         0,
-        implementationPath,
         X_SINGLE_MEDIA_SETTLE_MS,
       );
     }
@@ -417,7 +406,6 @@ async function executeXInlineThread(
       0,
       chunks[0]!,
       4,
-      implementationPath,
     );
 
     // 各 chunk を「+」 click → wait → inject の繰り返し。
@@ -477,7 +465,6 @@ async function executeXInlineThread(
         i,
         chunks[i]!,
         4,
-        implementationPath,
       );
     }
 
@@ -498,7 +485,6 @@ async function executeXInlineThread(
           i,
           chunks[i]!,
           2,
-          implementationPath,
         );
       }
     }
@@ -535,7 +521,6 @@ async function executeXInlineThread(
         requireMediaAccepted: true,
         requireMediaPreview: true,
         requireUploadComplete: true,
-        implementationPath,
         requestPostingWindowMediaFocus: dryRun !== true,
       });
       const mediaReady = await waitForXMediaReady(X_VIDEO_MEDIA_READY_TIMEOUT_MS);
@@ -555,7 +540,6 @@ async function executeXInlineThread(
       await settleXEditorAfterMedia(
         composeRoot,
         0,
-        implementationPath,
         X_SINGLE_MEDIA_SETTLE_MS,
       );
       for (let i = 0; i < chunks.length; i++) {
@@ -644,20 +628,15 @@ async function injectTextWithRetry(
   selector: string,
   expectedSnippet: string,
   maxAttempts = 3,
-  implementationPath?: PostImplementationPath,
 ): Promise<void> {
   const expectedPrefix = expectedSnippet.slice(0, 20).trim();
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     await injectTextIntoElement(text, selector);
-    if (implementationPath === 'next') {
-      await waitForStableEditableText(selector, expectedSnippet, {
-        timeoutMs: 500 + attempt * 200,
-        quietMs: 125,
-        intervalMs: 25,
-      });
-    } else {
-      await sleep(500 + attempt * 200); // 700 / 900 / 1100ms verify wait
-    }
+    await waitForStableEditableText(selector, expectedSnippet, {
+      timeoutMs: 500 + attempt * 200,
+      quietMs: 125,
+      intervalMs: 25,
+    });
     const el = document.querySelector(selector);
     const got = readXEditableText(el instanceof HTMLElement ? el : undefined).trim();
     // prefix 一致 + 一定長 で OK 判定
@@ -677,7 +656,6 @@ async function injectTextIntoXThreadTextarea(
   index: number,
   text: string,
   maxAttempts = 4,
-  implementationPath?: PostImplementationPath,
 ): Promise<void> {
   let lastError: unknown;
   const expected = normalizeXEditableText(text);
@@ -710,41 +688,34 @@ async function injectTextIntoXThreadTextarea(
       `got=${JSON.stringify(bridgeText.slice(0, 180))}, length=${bridgeText.length})`,
     );
 
-    if (implementationPath === 'next') {
-      const stable = await waitForStableCondition<HTMLElement>(
-        () => {
-          const current = getXThreadTextarea(scope, index, isVisible);
-          return current && normalizeXEditableText(readXEditableText(current)) === expected
-            ? current
-            : null;
-        },
-        {
-          timeoutMs: 700 + attempt * 250,
-          quietMs: 125,
-          intervalMs: 25,
-          root: scope instanceof Document ? scope.body : scope,
-        },
-      );
-      if (stable) {
-        if (attempt > 1) {
-          log.info(`X: chunk ${index + 1} inject attempt ${attempt}/${maxAttempts} succeeded`);
-        }
-        return;
+    const stable = await waitForStableCondition<HTMLElement>(
+      () => {
+        const current = getXThreadTextarea(scope, index, isVisible);
+        return current && normalizeXEditableText(readXEditableText(current)) === expected
+          ? current
+          : null;
+      },
+      {
+        timeoutMs: 700 + attempt * 250,
+        quietMs: 125,
+        intervalMs: 25,
+        root: scope instanceof Document ? scope.body : scope,
+      },
+    );
+    if (stable) {
+      if (attempt > 1) {
+        log.info(`X: chunk ${index + 1} inject attempt ${attempt}/${maxAttempts} succeeded`);
       }
-      const current = getXThreadTextarea(scope, index, isVisible);
-      // X can replace the Lexical element repeatedly while preserving its
-      // editor state. Element-identity stability is useful, but exact text on
-      // the latest editor is sufficient and must not trigger an append retry.
-      if (current && normalizeXEditableText(readXEditableText(current)) === expected) {
-        return;
-      }
-    } else {
-      await sleep(500 + attempt * 200);
-      const current = getXThreadTextarea(scope, index, isVisible);
-      if (current && normalizeXEditableText(readXEditableText(current)) === expected) return;
+      return;
+    }
+    const current = getXThreadTextarea(scope, index, isVisible);
+    // X can replace the Lexical element repeatedly while preserving its
+    // editor state. Element-identity stability is useful, but exact text on
+    // the latest editor is sufficient and must not trigger an append retry.
+    if (current && normalizeXEditableText(readXEditableText(current)) === expected) {
+      return;
     }
 
-    const current = getXThreadTextarea(scope, index, isVisible);
     const got = normalizeXEditableText(readXEditableText(current));
     lastError = new Error(`X: chunk ${index + 1} editor remounted or lost injected text`);
     log.warn(
@@ -763,13 +734,8 @@ function normalizeXEditableText(value: string | null | undefined): string {
 async function settleXEditorAfterMedia(
   scope: ParentNode,
   index: number,
-  implementationPath: PostImplementationPath | undefined,
   timeoutMs: number,
 ): Promise<void> {
-  if (implementationPath !== 'next') {
-    await sleep(timeoutMs);
-    return;
-  }
   await waitForStableCondition<HTMLElement>(
     () => getXThreadTextarea(scope, index, isVisible) ?? null,
     {

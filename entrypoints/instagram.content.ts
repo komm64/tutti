@@ -1,7 +1,6 @@
 import { log } from '../src/utils/logger';
 import type {
   ImageAttachment,
-  PostImplementationPath,
   PostResultMessage,
 } from '../src/messages';
 import { INSTAGRAM_SELECTORS, instagramAdapter } from '../src/adapters/instagram';
@@ -11,7 +10,6 @@ import {
   elementTextMatches,
   isElementDisabled,
   isVisibleElement,
-  sleep,
   waitForCondition,
   waitForElement,
 } from '../src/utils/dom';
@@ -112,8 +110,6 @@ async function runPost(
   text: string,
   images?: ImageAttachment[],
   dryRun?: boolean,
-  _textChunks?: string[],
-  implementationPath?: PostImplementationPath,
 ): Promise<PostResultMessage> {
   if (!images || images.length === 0) {
     throw new Error(t('runtimeInstagramMediaRequired'));
@@ -203,16 +199,14 @@ async function runPost(
         }
         await injectImages(images, sel.fileInput, {
           requireVideoAccepted: false,
-          requireMediaAccepted: implementationPath === 'next',
-          requireMediaPreview: implementationPath === 'next',
-          implementationPath,
+          requireMediaAccepted: true,
+          requireMediaPreview: true,
         });
         // v0.4.61: Crop dialog が mount された直後に Original aspect ratio を選んで、
         // 横長/縦長の写真が IG default の 1:1 で左右 (or 上下) 見切れるのを回避。
         // 失敗は warn のみで続行 (IG が許す範囲外なら IG 側で勝手に fit させる、
         // ユーザー報告は: 2026-05-17 横長で左右見切れ)。
         await selectOriginalCrop(
-          implementationPath,
           images.some((image) => image.type.startsWith('video/')),
         );
       },
@@ -300,7 +294,6 @@ async function runPost(
       afterClickDelayMs: 250,
     },
     dryRun,
-    implementationPath,
   });
 
   // dry-run は finalize click をスキップしてるので verify も skip
@@ -377,7 +370,6 @@ async function runPost(
  * 失敗は warn のみで続行 (= 既存挙動 = 1:1 default)。
  */
 async function selectOriginalCrop(
-  implementationPath?: PostImplementationPath,
   hasVideo = false,
 ): Promise<void> {
   // 動画は upload 処理後に Crop dialog が出るので数秒かかる。800ms で諦めると
@@ -402,16 +394,10 @@ async function selectOriginalCrop(
   if (!originalItem) {
     log.warn('IG: Crop popover に "Original" 系の選択肢が無い、default 1:1 で続行');
     await clickElementWithPacing(cropBtn); // popover を閉じる (toggle)
-    if (implementationPath !== 'next') {
-      await sleep(200);
-    }
     return;
   }
   await clickElementWithPacing(originalItem);
   log.info('IG: Original aspect ratio を選択');
-  if (implementationPath !== 'next') {
-    await sleep(400);
-  }
 }
 
 function findCropAspectButton(): HTMLElement | null {

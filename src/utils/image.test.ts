@@ -55,7 +55,6 @@ describe('media focus lease', () => {
         }],
         '[data-testid="media"]',
         {
-          implementationPath: 'next',
           requestPostingWindowMediaFocus: true,
           webActionPacing: async () => undefined,
         },

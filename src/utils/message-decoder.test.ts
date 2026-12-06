@@ -193,19 +193,17 @@ describe('runtime message decoder', () => {
     })).toBeUndefined();
   });
 
-  it('accepts only explicit legacy or next implementation paths on content messages', () => {
+  it('accepts POST_TO_PLATFORM messages that still carry implementationPath', () => {
     expect(decodeMessage({
       type: 'POST_TO_PLATFORM',
       platform: 'x',
       text: 'sample',
       implementationPath: 'next',
-    })).toMatchObject({ implementationPath: 'next' });
-    expect(decodeMessage({
+    })).toMatchObject({
       type: 'POST_TO_PLATFORM',
       platform: 'x',
       text: 'sample',
-      implementationPath: 'future',
-    })).toBeUndefined();
+    });
   });
 
   it.each([

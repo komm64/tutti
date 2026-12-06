@@ -1,7 +1,6 @@
 import { log } from '../src/utils/logger';
 import type {
   ImageAttachment,
-  PostImplementationPath,
   PostResultMessage,
 } from '../src/messages';
 import { getSettings } from '../src/storage';
@@ -113,8 +112,6 @@ async function runPost(
   text: string,
   images?: ImageAttachment[],
   dryRun?: boolean,
-  _textChunks?: string[],
-  implementationPath?: PostImplementationPath,
 ): Promise<PostResultMessage> {
   log.info(`Pixiv runPost: dryRun=${dryRun} images=${images?.length ?? 0} textLen=${text.length}`);
   if (!images || images.length === 0) {
@@ -138,7 +135,7 @@ async function runPost(
         // zero attempted tags failed.
         name: 'fill-tags',
         action: async () => {
-          await injectTagList(tags, sel.tagInput, { implementationPath });
+          await injectTagList(tags, sel.tagInput);
         },
         settleMs: 400,
         waitAfterAction: async () => {},
@@ -150,9 +147,8 @@ async function runPost(
       name: 'inject-images',
       action: async () => {
         await injectImages(images, sel.fileInput, {
-          requireMediaAccepted: implementationPath === 'next',
-          requireMediaPreview: implementationPath === 'next',
-          implementationPath,
+          requireMediaAccepted: true,
+          requireMediaPreview: true,
         });
       },
       // サムネイル描画 + 内部 React state 反映を待つ。Pixiv のサーバ upload は
@@ -261,10 +257,6 @@ async function runPost(
           const text = document.body?.innerText ?? '';
           return /Security check|セキュリティチェック|reCAPTCHA/i.test(text);
         };
-        // next は直前のradio stepでchecked反映を条件待ち済み。
-        if (implementationPath !== 'next') {
-          await new Promise((r) => setTimeout(r, 200));
-        }
         if (!isPostDisabled() || !hasSecurityCheck()) return;
 
         // banner overlay 注入 (既存があれば再利用)
@@ -342,7 +334,6 @@ async function runPost(
       afterClickDelayMs: 500,
     },
     dryRun,
-    implementationPath,
   });
 
   // dryRun でなければ Pixiv が /artworks/<id> に redirect

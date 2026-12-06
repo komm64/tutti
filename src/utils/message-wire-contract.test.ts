@@ -88,7 +88,6 @@ describe('additive message wire fixtures', () => {
       true,
       undefined,
       undefined,
-      undefined,
     );
     expect(response).toMatchObject({
       type: 'POST_RESULT',
@@ -106,7 +105,7 @@ describe('additive message wire fixtures', () => {
     });
   });
 
-  it('forwards the selected implementation path to the content posting flow', async () => {
+  it('still dispatches a content message carrying an additive implementationPath field', async () => {
     const runPost = vi.fn(async () => postResultFixture as unknown as PostResultMessage);
     const listener = installContentBootstrap(runPost);
 
@@ -122,7 +121,6 @@ describe('additive message wire fixtures', () => {
       expect.any(Array),
       true,
       undefined,
-      'next',
       undefined,
     );
   });
@@ -142,7 +140,6 @@ describe('additive message wire fixtures', () => {
       'additive contract',
       expect.any(Array),
       true,
-      undefined,
       undefined,
       '@alice',
     );

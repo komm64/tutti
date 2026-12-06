@@ -1,7 +1,5 @@
 import type { ImageAttachment } from '../messages';
-import type { PostImplementationPath } from '../messages';
 import {
-  sleep,
   waitForCondition,
   waitForElement,
   waitForStableEditableText,
@@ -96,8 +94,6 @@ export interface PostFlowOptions {
    * drop target first when present, otherwise file input.
    */
   mediaAttachOrder?: ('input' | 'drop')[];
-  /** 欠落時は配布済みlegacyの固定待機を維持する。 */
-  implementationPath?: PostImplementationPath;
 }
 
 /**
@@ -118,7 +114,6 @@ export async function executePostFlow(options: PostFlowOptions): Promise<void> {
     images,
     postButtonTimeoutMs = 15000,
     composeInputTimeoutMs = 15000,
-    afterClickDelayMs = 250,
     confirmDialogButtonTexts,
     confirmDialogGraceMs,
     beforeSubmit,
@@ -132,7 +127,6 @@ export async function executePostFlow(options: PostFlowOptions): Promise<void> {
     beforeDropDelayMs,
     allowDisabledPostButtonInPreview,
     mediaAttachOrder,
-    implementationPath,
   } = options;
   if (!postButtonSelector && !postButtonTexts?.length && !postButtonFinder) {
     throw new Error('postButtonSelector, postButtonTexts, or postButtonFinder is required');
@@ -155,15 +149,11 @@ export async function executePostFlow(options: PostFlowOptions): Promise<void> {
     if (text) {
       markPostStepStarted('inject-text');
       await textInjector(text, injectSelector);
-      if (implementationPath === 'next') {
-        await waitForStableEditableText(injectSelector, text, {
-          timeoutMs: 300,
-          quietMs: 75,
-          intervalMs: 25,
-        });
-      } else {
-        await sleep(300);
-      }
+      await waitForStableEditableText(injectSelector, text, {
+        timeoutMs: 300,
+        quietMs: 75,
+        intervalMs: 25,
+      });
       markPostStepCompleted('inject-text');
       markPostStepCompleted('verify-text');
     }
@@ -188,7 +178,6 @@ export async function executePostFlow(options: PostFlowOptions): Promise<void> {
       requireUploadComplete,
       beforeDropDelayMs,
       mediaAttachOrder,
-      implementationPath,
     });
     markPostStepCompleted('attach-media');
     markPostStepCompleted('verify-media');
@@ -304,7 +293,7 @@ export async function executePostFlow(options: PostFlowOptions): Promise<void> {
       excludedButtons: [button],
       composeInputSelector: textareaSelector,
     },
-    afterClickDelayMs: implementationPath === 'next' ? 0 : afterClickDelayMs,
+    afterClickDelayMs: 0,
   });
 }
 
@@ -317,8 +306,7 @@ async function attachMedia(
     'requireMediaPreview' |
     'requireUploadComplete' |
     'beforeDropDelayMs' |
-    'mediaAttachOrder' |
-    'implementationPath'
+    'mediaAttachOrder'
   >,
 ): Promise<void> {
   const defaultOrder: ('input' | 'drop')[] = options.dropTargetSelector
@@ -334,7 +322,6 @@ async function attachMedia(
           requireMediaAccepted: options.requireMediaAccepted,
           requireMediaPreview: options.requireMediaPreview,
           requireUploadComplete: options.requireUploadComplete,
-          implementationPath: options.implementationPath,
         });
         return;
       }
@@ -344,7 +331,6 @@ async function attachMedia(
           requireMediaPreview: options.requireMediaPreview,
           requireUploadComplete: options.requireUploadComplete,
           beforeDropDelayMs: options.beforeDropDelayMs,
-          implementationPath: options.implementationPath,
         });
         return;
       }

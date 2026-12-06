@@ -29,7 +29,6 @@
  *   - 単体テストは「dry-run で全 step が走り finalize は click されない」を最低限カバー。
  */
 import { sleep, waitForCondition, waitForElement } from './dom';
-import type { PostImplementationPath } from '../messages';
 import {
   finalizeFlow,
   findFlowButton,
@@ -116,8 +115,6 @@ export interface MultiStepFlowOptions {
   finalize: FinalizeSpec;
   /** dry-run: 全 step は実行するが finalize.click は行わない */
   dryRun?: boolean;
-  /** 欠落時は配布済みlegacyの固定待機を維持する。 */
-  implementationPath?: PostImplementationPath;
   /** 実投稿の final submit 直前に入れる pacing。テストでは no-op を注入できる。 */
   preSubmitPacing?: () => Promise<unknown>;
 }
@@ -144,7 +141,6 @@ export async function executeMultiStepFlow(options: MultiStepFlowOptions): Promi
     steps,
     finalize,
     dryRun = false,
-    implementationPath,
     preSubmitPacing = () => waitForWebActionPacing('submit'),
   } = options;
   if (steps.length === 0) {
@@ -161,7 +157,7 @@ export async function executeMultiStepFlow(options: MultiStepFlowOptions): Promi
       throw new Error(t('runtimeStepActionFailed', step.name, msg));
     }
     try {
-      if (implementationPath === 'next' && step.waitAfterAction) {
+      if (step.waitAfterAction) {
         await step.waitAfterAction();
       } else {
         await sleep(step.settleMs ?? 300);
@@ -191,7 +187,7 @@ export async function executeMultiStepFlow(options: MultiStepFlowOptions): Promi
     await clickElementWithPacing(advanceBtn);
     markPostStepCompleted(`${step.name}:advance`);
 
-    if (implementationPath === 'next' && step.waitAfterAdvance) {
+    if (step.waitAfterAdvance) {
       markPostStepStarted(`${step.name}:await-next`);
       try {
         await step.waitAfterAdvance();
@@ -251,9 +247,7 @@ export async function executeMultiStepFlow(options: MultiStepFlowOptions): Promi
     button: liveFinalizeBtn,
     confirmDialogButtonTexts: finalize.confirmDialogButtonTexts,
     confirmDialogGraceMs: finalize.confirmDialogGraceMs,
-    afterClickDelayMs: implementationPath === 'next'
-      ? 0
-      : finalize.afterClickDelayMs,
+    afterClickDelayMs: 0,
   });
 }
 

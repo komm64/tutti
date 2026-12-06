@@ -1,7 +1,6 @@
 import { log } from '../src/utils/logger';
 import type {
   ImageAttachment,
-  PostImplementationPath,
   PostResultMessage,
 } from '../src/messages';
 import { DEVIANTART_SELECTORS, buildDeviantArtTitle, deviantartAdapter } from '../src/adapters/deviantart';
@@ -68,8 +67,6 @@ async function runPost(
   text: string,
   images?: ImageAttachment[],
   dryRun?: boolean,
-  _textChunks?: string[],
-  implementationPath?: PostImplementationPath,
 ): Promise<PostResultMessage> {
   if (!images || images.length === 0) {
     throw new Error(t('runtimeDeviantArtImageRequired'));
@@ -95,9 +92,8 @@ async function runPost(
           return;
         }
         await injectImages([images[0]!], sel.fileInput, {
-          requireMediaAccepted: implementationPath === 'next',
-          requireMediaPreview: implementationPath === 'next',
-          implementationPath,
+          requireMediaAccepted: true,
+          requireMediaPreview: true,
         });
       },
       settleMs: 200,
@@ -193,7 +189,7 @@ async function runPost(
           return;
         }
         try {
-          await injectTagList(tags, sel.tagInput, { implementationPath });
+          await injectTagList(tags, sel.tagInput);
           log.info(`DA: ${tags.length} 個の tag を chip 化`);
         } catch (e) {
           log.warn(`DA: tag commit 失敗: ${e instanceof Error ? e.message : String(e)}`);
@@ -217,7 +213,6 @@ async function runPost(
       afterClickDelayMs: 250,
     },
     dryRun,
-    implementationPath,
   });
 
   // dryRun でなければ DA が /<user>/art/<title>-<id> へ redirect するのを待つ

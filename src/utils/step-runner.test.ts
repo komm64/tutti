@@ -99,7 +99,6 @@ describe('executeMultiStepFlow', () => {
         finder: () => makeMockButton('finalize', log),
         afterClickDelayMs: 60_000,
       },
-      implementationPath: 'next',
       preSubmitPacing: async () => undefined,
     });
 
@@ -108,35 +107,6 @@ describe('executeMultiStepFlow', () => {
       'action.ready',
       'advance.click',
       'next.ready',
-      'finalize.click',
-    ]);
-  });
-
-  it('legacy は next 用完了条件を呼ばず従来の settle 経路を維持する', async () => {
-    const log: string[] = [];
-    const steps: Step[] = [
-      {
-        name: 'legacy',
-        action: async () => { log.push('action'); },
-        settleMs: 0,
-        waitAfterAction: async () => { log.push('action.ready'); },
-        advance: { finder: () => makeMockButton('advance', log) },
-        waitAfterAdvance: async () => { log.push('next.ready'); },
-      },
-    ];
-
-    await executeMultiStepFlow({
-      steps,
-      finalize: {
-        finder: () => makeMockButton('finalize', log),
-        afterClickDelayMs: 0,
-      },
-      preSubmitPacing: async () => undefined,
-    });
-
-    expect(log).toEqual([
-      'action',
-      'advance.click',
       'finalize.click',
     ]);
   });
@@ -153,7 +123,6 @@ describe('executeMultiStepFlow', () => {
           },
         ],
         finalize: { finder: () => null },
-        implementationPath: 'next',
       }),
     ).rejects.toThrow(/await-editor/);
   });
