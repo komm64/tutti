@@ -224,6 +224,7 @@ describe('post request settings boundary', () => {
       requestId: 'request-isolate-channel-close',
       intent: 'new',
       text: 'four image regression',
+      images: [{ name: 'photo.png', type: 'image/png', data: 'AA==' }],
       platforms: ['threads', 'tumblr', 'instagram'],
     });
 
