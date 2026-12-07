@@ -3,6 +3,8 @@ import {
   API_CREDENTIAL_PROVIDERS,
   clearProviderApiCredential,
   createApiCredentialEditorStates,
+  getConnectedApiPlatforms,
+  isApiSupportedPlatform,
   testAndSaveApiCredential,
 } from './api-credential-providers';
 
@@ -26,17 +28,40 @@ describe('Options API credential providers', () => {
     expect(states.bluesky).toMatchObject({
       primary: 'alice.bsky.social',
       secret: 'app-pass',
+      connected: true,
       busy: false,
       status: null,
     });
     expect(states.mastodon).toMatchObject({
       primary: 'https://social.example',
       secret: 'mastodon-token',
+      connected: true,
     });
     expect(states.misskey).toMatchObject({
       primary: 'https://misskey.io',
       secret: '',
+      connected: false,
     });
+  });
+
+  it('prefills Bluesky handle from lastSeenUsers when not yet connected', () => {
+    const states = createApiCredentialEditorStates({}, {
+      bluesky: '@ren.bsky.social',
+    });
+    expect(states.bluesky.primary).toBe('ren.bsky.social');
+    expect(states.bluesky.connected).toBe(false);
+  });
+
+  it('reports connected API platforms and API-supported platform ids', () => {
+    expect(getConnectedApiPlatforms({
+      bluesky: { identifier: 'a', appPassword: 'b' },
+      misskey: { instance: 'https://misskey.io', accessToken: 'c' },
+    })).toEqual(['bluesky', 'misskey']);
+    expect(isApiSupportedPlatform('bluesky')).toBe(true);
+    expect(isApiSupportedPlatform('mastodon')).toBe(true);
+    expect(isApiSupportedPlatform('misskey')).toBe(true);
+    expect(isApiSupportedPlatform('x')).toBe(false);
+    expect(isApiSupportedPlatform('threads')).toBe(false);
   });
 
   it('normalizes a custom instance, requests permission, tests, and saves', async () => {
@@ -44,12 +69,15 @@ describe('Options API credential providers', () => {
     const requestPermission = vi.fn(async () => true);
     const testCredentials = vi.fn(async () => ({ ok: true, identifier: 'alice@example.social' }));
     const setCredentials = vi.fn(async () => {});
+    const syncLastSeenUser = vi.fn(async () => {});
 
     await expect(testAndSaveApiCredential(
       provider,
       { primary: ' https://example.social/ ', secret: ' token ' },
-      { requestPermission, testCredentials, setCredentials },
+      { requestPermission, testCredentials, setCredentials, syncLastSeenUser },
     )).resolves.toEqual({ ok: true, identifier: 'alice@example.social' });
+
+    expect(syncLastSeenUser).toHaveBeenCalledWith('mastodon', '@alice@example.social');
 
     expect(requestPermission).toHaveBeenCalledWith('https://example.social');
     expect(testCredentials).toHaveBeenCalledWith(provider, {

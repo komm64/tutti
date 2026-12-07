@@ -7,6 +7,11 @@ import {
   setApiCredentials,
   type ApiCredentials,
 } from '../utils/api-credentials';
+import {
+  setLastSeenUser,
+  type LastSeenUsers,
+} from '../storage/platform-users';
+import type { PlatformId } from '../types/platform';
 
 export type ApiCredentialProviderId = keyof ApiCredentials;
 
@@ -16,8 +21,27 @@ export interface ApiCredentialFields {
 }
 
 export interface ApiCredentialEditorState extends ApiCredentialFields {
+  connected: boolean;
   busy: boolean;
   status: { ok?: boolean; msg: string } | null;
+}
+
+export const API_SUPPORTED_PLATFORMS: readonly ApiCredentialProviderId[] = [
+  'bluesky',
+  'mastodon',
+  'misskey',
+];
+
+export function isApiSupportedPlatform(
+  platform: PlatformId,
+): platform is ApiCredentialProviderId {
+  return API_SUPPORTED_PLATFORMS.includes(platform as ApiCredentialProviderId);
+}
+
+export function getConnectedApiPlatforms(
+  credentials: ApiCredentials,
+): ApiCredentialProviderId[] {
+  return API_SUPPORTED_PLATFORMS.filter((id) => Boolean(credentials[id]));
 }
 
 interface PreparedCredential {
@@ -136,15 +160,28 @@ export const API_CREDENTIAL_PROVIDERS: readonly ApiCredentialProviderDescriptor[
 
 export function createApiCredentialEditorStates(
   credentials: ApiCredentials = {},
+  lastSeenUsers: LastSeenUsers = {},
 ): Record<ApiCredentialProviderId, ApiCredentialEditorState> {
-  return Object.fromEntries(API_CREDENTIAL_PROVIDERS.map((provider) => [
-    provider.id,
-    {
-      ...provider.readFields(credentials),
-      busy: false,
-      status: null,
-    },
-  ])) as Record<ApiCredentialProviderId, ApiCredentialEditorState>;
+  return Object.fromEntries(API_CREDENTIAL_PROVIDERS.map((provider) => {
+    const fields = provider.readFields(credentials);
+    if (
+      provider.id === 'bluesky' &&
+      !fields.primary &&
+      typeof lastSeenUsers.bluesky === 'string' &&
+      lastSeenUsers.bluesky.trim()
+    ) {
+      fields.primary = lastSeenUsers.bluesky.trim().replace(/^@/, '');
+    }
+    return [
+      provider.id,
+      {
+        ...fields,
+        connected: Boolean(credentials[provider.id]),
+        busy: false,
+        status: null,
+      },
+    ];
+  })) as Record<ApiCredentialProviderId, ApiCredentialEditorState>;
 }
 
 export type ApiCredentialSaveResult =
@@ -165,6 +202,10 @@ export async function testAndSaveApiCredential(
       credentials: Partial<ApiCredentials>,
     ) => Promise<ApiTestResult>;
     setCredentials?: (credentials: Partial<ApiCredentials>) => Promise<void>;
+    syncLastSeenUser?: (
+      platform: ApiCredentialProviderId,
+      username: string,
+    ) => Promise<void>;
   } = {},
 ): Promise<ApiCredentialSaveResult> {
   const prepared = provider.prepare(fields);
@@ -193,6 +234,15 @@ export async function testAndSaveApiCredential(
       };
     }
     await (dependencies.setCredentials ?? setApiCredentials)(prepared.credentials);
+    if (result.identifier?.trim()) {
+      const formatted = provider.formatIdentifier(result.identifier.trim());
+      const syncUser = dependencies.syncLastSeenUser ?? setLastSeenUser;
+      try {
+        await syncUser(provider.id, formatted);
+      } catch {
+        // Non-fatal: credential save already succeeded.
+      }
+    }
     return { ok: true, identifier: result.identifier };
   } catch (error) {
     return {
