@@ -5,13 +5,17 @@ import { redactPII } from '../utils/redact';
 import {
   clearDraft,
   getDraft,
+  getLastSeenUsers,
   getSelectedPlatforms,
   saveDraft,
   saveSelectedPlatforms,
   type Draft,
   type HistoryEntry,
+  type LastSeenUsers,
   type SelectedPlatforms,
 } from '../storage';
+import { getApiCredentials } from '../utils/api-credentials';
+import { getConnectedApiPlatforms } from '../options/api-credential-providers';
 import {
   loadPopupHistoryThumbs,
   revokeHistoryThumbUrls,
@@ -85,6 +89,11 @@ type HistoryStorageChangeListener = (
   changes: Record<string, unknown>,
   area: string,
 ) => void;
+
+export interface ComposerAccountStatusCallbacks {
+  onLastSeenUsers: (users: LastSeenUsers) => void;
+  onApiConnectedPlatforms: (platforms: PlatformId[]) => void;
+}
 
 export interface ComposerBackgroundSyncCallbacks {
   getPostingState: () => PostingViewState;
@@ -393,6 +402,36 @@ export function createComposerController(options: ComposerControllerOptions = {}
         if (historySubscriber === subscriber) historySubscriber = undefined;
         stopHistorySubscription?.();
         stopHistorySubscription = undefined;
+      };
+    },
+
+    subscribeAccountStatus(
+      callbacks: ComposerAccountStatusCallbacks,
+    ): () => void {
+      let active = true;
+      const refreshUsers = () => {
+        void getLastSeenUsers().then((users) => {
+          if (active && !disposed) callbacks.onLastSeenUsers(users);
+        }).catch(() => {});
+      };
+      const refreshApi = () => {
+        void getApiCredentials().then((creds) => {
+          if (active && !disposed) {
+            callbacks.onApiConnectedPlatforms(getConnectedApiPlatforms(creds));
+          }
+        }).catch(() => {});
+      };
+      refreshUsers();
+      refreshApi();
+      const onStorageChange: HistoryStorageChangeListener = (changes, area) => {
+        if (area !== 'local') return;
+        if ('apiCredentials' in changes) refreshApi();
+        if ('lastSeenUsers' in changes) refreshUsers();
+      };
+      const stop = watchStorage(onStorageChange);
+      return () => {
+        active = false;
+        stop();
       };
     },
 

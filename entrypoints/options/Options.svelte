@@ -2,11 +2,18 @@
   import type { LogEntry, LogLevel } from '../../src/messages';
   import {
     clearPostHistory,
+    getLastSeenUsers,
     getSettings,
     saveSettings,
     RESPONSIBLE_USE_ACK_VERSION,
     TERMS_URL,
   } from '../../src/storage';
+  import {
+    completeMisskeyMiAuth,
+    exchangeMastodonOAuthCode,
+    startMastodonOAuth,
+    startMisskeyMiAuth,
+  } from '../../src/api/guided-auth';
   import {
     getFetchedAt,
     getOverrides,
@@ -49,14 +56,30 @@
   let loading = $state(true);
   let historyCleared = $state(false);
 
-  // ── API 連携 (P15 Phase 1: Bluesky / Mastodon / Misskey) ────────
+  // ── API 連携 (Phase 1: Bluesky / Mastodon / Misskey) ────────
   let credentialEditors = $state(createApiCredentialEditorStates());
+  let mastodonOAuthPending = $state<{
+    instance: string;
+    clientId: string;
+    clientSecret: string;
+    code: string;
+  } | null>(null);
+  let misskeyMiAuthPending = $state<{
+    instance: string;
+    sessionId: string;
+  } | null>(null);
 
   const version = browser.runtime.getManifest().version;
   // v0.5.2: t() は src/utils/i18n から import 済。 Settings.uiLanguage で切替可能。
 
   $effect(() => {
-    void Promise.all([getSettings(), getFetchedAt(), getOverrides(), getApiCredentials()]).then(([s, at, ov, creds]) => {
+    void Promise.all([
+      getSettings(),
+      getFetchedAt(),
+      getOverrides(),
+      getApiCredentials(),
+      getLastSeenUsers(),
+    ]).then(([s, at, ov, creds, lastSeen]) => {
       mastodonInstance = s.mastodonInstance;
       misskeyInstance = s.misskeyInstance;
       selectorOverrideUrl = s.selectorOverrideUrl;
@@ -73,7 +96,7 @@
       responsibleUseAcceptedAt = s.responsibleUseAcceptedAt ?? null;
       overrideFetchedAt = at;
       overrideCount = Object.values(ov).reduce((sum, v) => sum + Object.keys(v ?? {}).length, 0);
-      credentialEditors = createApiCredentialEditorStates(creds);
+      credentialEditors = createApiCredentialEditorStates(creds, lastSeen);
       loading = false;
     });
     // background から現在の log buffer サイズを取得
@@ -158,6 +181,7 @@
     editor.status = { msg: t('apiTesting') };
     const result = await testAndSaveApiCredential(provider, editor);
     if (result.ok) {
+      editor.connected = true;
       editor.status = {
         ok: true,
         msg: `✓ ${t(
@@ -183,9 +207,114 @@
   ): Promise<void> {
     await clearProviderApiCredential(provider);
     const editor = credentialEditors[provider.id];
+    editor.connected = false;
     if (provider.clearPrimaryOnClear) editor.primary = '';
     editor.secret = '';
+    if (provider.id === 'mastodon') mastodonOAuthPending = null;
+    if (provider.id === 'misskey') misskeyMiAuthPending = null;
     editor.status = { ok: true, msg: `✓ ${t('apiCleared')}` };
+  }
+
+  async function handleGuidedStart(
+    provider: ApiCredentialProviderDescriptor,
+  ): Promise<void> {
+    const editor = credentialEditors[provider.id];
+    const instance = normalizeUrl(editor.primary);
+    if (!instance) {
+      editor.status = { ok: false, msg: t('alertNeedHttps') };
+      return;
+    }
+    const defaultOrigin =
+      provider.id === 'mastodon'
+        ? 'https://mastodon.social'
+        : 'https://misskey.io';
+    if (!(await ensurePermission(instance, defaultOrigin))) {
+      editor.status = { ok: false, msg: `✗ ${t('apiHostPermissionDenied')}` };
+      return;
+    }
+
+    if (provider.id === 'misskey') {
+      const session = startMisskeyMiAuth(instance);
+      if (!session) {
+        editor.status = { ok: false, msg: t('alertNeedHttps') };
+        return;
+      }
+      misskeyMiAuthPending = {
+        instance: session.instance,
+        sessionId: session.sessionId,
+      };
+      editor.status = null;
+      window.open(session.authUrl, '_blank', 'noopener');
+      return;
+    }
+
+    if (provider.id === 'mastodon') {
+      editor.busy = true;
+      editor.status = { msg: t('apiTesting') };
+      const started = await startMastodonOAuth(instance);
+      editor.busy = false;
+      if (!started.ok) {
+        editor.status = { ok: false, msg: `✗ ${started.error}` };
+        return;
+      }
+      mastodonOAuthPending = {
+        instance: started.instance,
+        clientId: started.clientId,
+        clientSecret: started.clientSecret,
+        code: '',
+      };
+      editor.status = null;
+      window.open(started.authUrl, '_blank', 'noopener');
+    }
+  }
+
+  async function handleGuidedComplete(
+    provider: ApiCredentialProviderDescriptor,
+  ): Promise<void> {
+    const editor = credentialEditors[provider.id];
+    if (provider.id === 'misskey' && misskeyMiAuthPending) {
+      editor.busy = true;
+      editor.status = { msg: t('apiTesting') };
+      const completed = await completeMisskeyMiAuth(
+        misskeyMiAuthPending.instance,
+        misskeyMiAuthPending.sessionId,
+      );
+      if (!completed.ok) {
+        editor.busy = false;
+        editor.status = { ok: false, msg: `✗ ${completed.error}` };
+        return;
+      }
+      editor.primary = misskeyMiAuthPending.instance;
+      editor.secret = completed.accessToken;
+      misskeyMiAuthPending = null;
+      await handleCredentialSave(provider);
+      return;
+    }
+
+    if (provider.id === 'mastodon' && mastodonOAuthPending) {
+      editor.busy = true;
+      editor.status = { msg: t('apiTesting') };
+      const exchanged = await exchangeMastodonOAuthCode({
+        instance: mastodonOAuthPending.instance,
+        clientId: mastodonOAuthPending.clientId,
+        clientSecret: mastodonOAuthPending.clientSecret,
+        code: mastodonOAuthPending.code,
+      });
+      if (!exchanged.ok) {
+        editor.busy = false;
+        editor.status = { ok: false, msg: `✗ ${exchanged.error}` };
+        return;
+      }
+      editor.primary = mastodonOAuthPending.instance;
+      editor.secret = exchanged.accessToken;
+      mastodonOAuthPending = null;
+      await handleCredentialSave(provider);
+    }
+  }
+
+  function handleGuidedCancel(provider: ApiCredentialProviderDescriptor): void {
+    if (provider.id === 'mastodon') mastodonOAuthPending = null;
+    if (provider.id === 'misskey') misskeyMiAuthPending = null;
   }
 
   async function handleClearHistory() {
@@ -320,10 +449,13 @@
       </div>
     </section>
 
-    <!-- ── API 連携 (上級者向け、Phase 1: Bluesky / Mastodon / Misskey) ── -->
-    <section class="mb-6 border border-amber-200 bg-amber-50/40 rounded p-4">
-      <h2 class="text-sm font-semibold text-gray-800 mb-1">{t('apiSectionTitle')} <span class="text-xs text-amber-700">{t('apiSectionAdvancedBadge')}</span></h2>
-      <p class="text-xs text-gray-500 mb-4 leading-relaxed">{t('apiSectionHint')}</p>
+    <!-- ── API 連携 (推奨: Bluesky / Mastodon / Misskey) ── -->
+    <section id="api-integration" class="mb-6 border border-emerald-200 bg-emerald-50/40 rounded p-4">
+      <h2 class="text-sm font-semibold text-gray-800 mb-1">
+        {t('apiSectionTitle')}
+        <span class="text-xs text-emerald-700 font-medium">{t('apiSectionRecommendedBadge')}</span>
+      </h2>
+      <p class="text-xs text-gray-600 mb-4 leading-relaxed">{t('apiSectionHint')}</p>
 
       {#each API_CREDENTIAL_PROVIDERS as provider, index (provider.id)}
         {@const editor = credentialEditors[provider.id]}
@@ -331,13 +463,35 @@
           {provider}
           primary={editor.primary}
           secret={editor.secret}
+          connected={editor.connected}
           busy={editor.busy}
           status={editor.status}
           last={index === API_CREDENTIAL_PROVIDERS.length - 1}
+          guidedActionLabel={
+            provider.id === 'mastodon'
+              ? t('apiQuickConnectMastodon')
+              : provider.id === 'misskey'
+                ? t('apiQuickConnectMisskey')
+                : undefined
+          }
+          guidedPending={
+            provider.id === 'misskey' && misskeyMiAuthPending
+              ? 'miauth'
+              : provider.id === 'mastodon' && mastodonOAuthPending
+                ? 'mastodon-code'
+                : null
+          }
+          guidedCode={provider.id === 'mastodon' ? (mastodonOAuthPending?.code ?? '') : ''}
           onPrimaryChange={(value) => { editor.primary = value; }}
           onSecretChange={(value) => { editor.secret = value; }}
           onSave={() => { void handleCredentialSave(provider); }}
           onClear={() => { void handleCredentialClear(provider); }}
+          onGuidedStart={() => { void handleGuidedStart(provider); }}
+          onGuidedComplete={() => { void handleGuidedComplete(provider); }}
+          onGuidedCancel={() => { handleGuidedCancel(provider); }}
+          onGuidedCodeChange={(value) => {
+            if (mastodonOAuthPending) mastodonOAuthPending.code = value;
+          }}
         />
       {/each}
     </section>

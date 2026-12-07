@@ -97,6 +97,7 @@
   let historyThumbs = $state<Record<string, string[]>>({});
   let draftLoaded = $state(false);
   let lastSeenUsers = $state<LastSeenUsers>({});
+  let apiConnectedPlatforms = $state<PlatformId[]>([]);
   /** v0.4.86: 失敗 hint card を expand してる platform (null = 全て collapse) */
   let expandedFailure = $state<PlatformId | null>(null);
   /** v0.4.87: 画像 alt text (a11y / Bluesky・Mastodon API path で送信) */
@@ -221,12 +222,19 @@
   // BROADCAST_REFRESH_USERS を投げて各 SNS tab で active user を再検出させる。
   // 結果は CURRENT_USER → storage 経由で来るので、 短い delay 後に再読込。
   $effect(() => {
-    void getLastSeenUsers().then((u) => (lastSeenUsers = u));
+    const stopAccountStatus = composerController.subscribeAccountStatus({
+      onLastSeenUsers: (u) => { lastSeenUsers = u; },
+      onApiConnectedPlatforms: (ids) => { apiConnectedPlatforms = ids; },
+    });
     void browser.runtime.sendMessage({ type: 'BROADCAST_REFRESH_USERS' }).catch(() => { /* ignore */ });
     // 800ms 後に再読込 (content script 側の detection と CURRENT_USER 伝播の余裕)
-    setTimeout(() => {
+    const refreshTimer = setTimeout(() => {
       void getLastSeenUsers().then((u) => (lastSeenUsers = u));
     }, 800);
+    return () => {
+      clearTimeout(refreshTimer);
+      stopAccountStatus();
+    };
   });
 
   // SNS 選択は **永続**(投稿で消えない)、draft は ephemeral(text + media)。
@@ -516,13 +524,13 @@
       platformBlockers,
     ),
   );
-  // ログイン済み(lastSeenUsers でハンドル検出済み)を上 section、未確認を下 section に。
+  // ログイン済み(lastSeenUsers でハンドル検出済み、または公式 API 接続済み)を上 section、未確認を下 section に。
   // 各 section 内では platforms 配列の固定順を維持する。
   const signedInPlatforms = $derived(
-    platforms.filter((p) => !!lastSeenUsers[p.id]),
+    platforms.filter((p) => !!lastSeenUsers[p.id] || apiConnectedPlatforms.includes(p.id)),
   );
   const unsignedPlatforms = $derived(
-    platforms.filter((p) => !lastSeenUsers[p.id]),
+    platforms.filter((p) => !lastSeenUsers[p.id] && !apiConnectedPlatforms.includes(p.id)),
   );
   const hasMedia = $derived(images.length > 0 || video !== null);
   const totalPostCount = $derived(countTotalPosts(platforms, selectedIds, text));
@@ -835,12 +843,14 @@
     {posting}
     {autoPost}
     {lastSeenUsers}
+    {apiConnectedPlatforms}
     {pendingPlatforms}
     {lastResults}
     {platformBlockers}
     {expandedFailure}
     onSelectedChange={setSelectedPlatform}
     onOpenLogin={openLoginUrl}
+    onOpenApiSettings={() => { void browser.runtime.openOptionsPage(); }}
     onToggleFailure={(id) => (expandedFailure = id)}
     onFailureCta={handleFailureCta}
   />

@@ -3,6 +3,7 @@
   import type { LastSeenUsers } from '../../../src/storage';
   import type { PlatformOption } from '../../../src/popup/types';
   import { getAdapter } from '../../../src/adapters/registry';
+  import { isApiSupportedPlatform } from '../../../src/options/api-credential-providers';
   import { measureTextForPlatform, splitTextForPlatform } from '../../../src/utils/platform-text';
   import { classifyFailure, type FailureHintCta } from '../../../src/utils/failure-hint';
   import { t } from '../../../src/utils/i18n';
@@ -16,6 +17,7 @@
     posting: boolean;
     autoPost: boolean;
     lastSeenUsers: LastSeenUsers;
+    apiConnectedPlatforms?: PlatformId[];
     pendingPlatforms: PlatformId[];
     lastResults: PostResultMessage[] | null;
     /** Why each platform cannot take the current draft (null = it can). */
@@ -23,6 +25,7 @@
     expandedFailure: PlatformId | null;
     onSelectedChange: (id: PlatformId, checked: boolean) => void;
     onOpenLogin: (id: PlatformId) => void;
+    onOpenApiSettings?: () => void;
     onToggleFailure: (id: PlatformId | null) => void;
     onFailureCta: (id: PlatformId, cta: FailureHintCta) => void | Promise<void>;
   }
@@ -36,12 +39,14 @@
     posting,
     autoPost,
     lastSeenUsers,
+    apiConnectedPlatforms = [],
     pendingPlatforms,
     lastResults,
     platformBlockers,
     expandedFailure,
     onSelectedChange,
     onOpenLogin,
+    onOpenApiSettings,
     onToggleFailure,
     onFailureCta,
   }: Props = $props();
@@ -53,6 +58,8 @@
   {@const parts = over && p.available ? splitTextForPlatform(p.id, text, p.limit).length : 1}
   {@const blocker = p.available ? platformBlockers[p.id] : null}
   {@const account = lastSeenUsers[p.id]}
+  {@const isApiConnected = apiConnectedPlatforms.includes(p.id)}
+  {@const canConnectApi = !isApiConnected && isApiSupportedPlatform(p.id)}
   {@const result = lastResults?.find((r) => r.platform === p.id)}
   {@const isPending = !result && pendingPlatforms.includes(p.id)}
   {@const isQueued = !result && !isPending && posting && selectedIds.includes(p.id)}
@@ -81,9 +88,26 @@
       class="accent-blue-500"
     />
     <div class="flex flex-col min-w-0 flex-1">
-      <span class="font-medium leading-tight">{p.name}</span>
+      <div class="flex items-center gap-1 min-w-0">
+        <span class="font-medium leading-tight truncate">{p.name}</span>
+        {#if isApiConnected}
+          <span
+            class="px-1 py-px rounded bg-emerald-100 text-emerald-800 text-[9px] font-semibold leading-none shrink-0"
+            title={t('apiConnectedBadgeTooltip')}
+          >{t('apiConnectedBadge')}</span>
+        {:else if canConnectApi && !posting && !result && onOpenApiSettings}
+          <button
+            type="button"
+            onclick={(e) => { e.preventDefault(); e.stopPropagation(); onOpenApiSettings(); }}
+            class="px-1 py-px rounded border border-gray-300 text-gray-500 hover:border-emerald-400 hover:text-emerald-700 text-[9px] leading-none shrink-0"
+            title={t('apiSetupLinkTooltip')}
+          >{t('apiSetupLinkLabel')}</button>
+        {/if}
+      </div>
       {#if !posting && !result && account}
         <span class="text-[10px] text-gray-500 truncate leading-tight" title={account}>{account}</span>
+      {:else if !posting && !result && isApiConnected}
+        <span class="text-[10px] text-emerald-700 truncate leading-tight">{t('apiConnectedBadge')}</span>
       {:else if !posting && !result && p.available}
         <button
           type="button"
