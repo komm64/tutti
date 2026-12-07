@@ -18,6 +18,7 @@ import { clickElementInMainWorld, dropImages, injectImages, injectTextIntoElemen
 import { t } from '../src/utils/i18n';
 import { markPostSubmissionStarted } from '../src/utils/post-submission-state';
 import { clickElementWithPacing, waitForWebActionPacing } from '../src/utils/web-action-pacing';
+import { findBlueskyMediaRejection, hasBlueskyMediaPreview } from '../src/utils/bluesky-media-preview';
 
 function detectBlueskyUser(): string | null {
   // 戦略 1: localStorage を総当たりで探索(キー名はバージョン依存)
@@ -435,88 +436,6 @@ async function assertBlueskyVideoAttached(timeoutMs = 3000): Promise<void> {
     await sleep(150);
   }
   throw new Error('Bluesky video attachment was not accepted; refusing to publish text-only.');
-}
-
-function blueskyComposerScopes(): ParentNode[] {
-  const scopes = Array.from(document.querySelectorAll<HTMLElement>('[data-testid="composer"], [role="dialog"]'));
-  return scopes.length > 0 ? scopes : [document.body];
-}
-
-function hasBlueskyMediaPreview(): boolean {
-  for (const scope of blueskyComposerScopes()) {
-    const scopeText = scope instanceof HTMLElement ? visibleTextWithoutEditable(scope) : '';
-    if (/(uploading|processing).{0,20}video|video.{0,20}(uploading|processing)|動画.{0,20}(アップロード|処理)|アップロード中|処理中/i.test(scopeText)) {
-      return true;
-    }
-    const candidates = Array.from(scope.querySelectorAll<HTMLElement>([
-      'video',
-      'canvas',
-      'img[src^="blob:"]',
-      'img[src^="data:"]',
-      '[aria-label*="video" i]',
-      '[aria-label*="media" i]',
-      '[aria-label*="Remove" i]',
-      '[aria-label*="削除"]',
-      '[data-testid*="video" i]',
-      '[data-testid*="media" i]',
-      '[data-testid*="attachment" i]',
-    ].join(',')));
-    if (candidates.some(isBlueskyMediaPreviewElement)) return true;
-  }
-  return false;
-}
-
-function findBlueskyMediaRejection(): string | undefined {
-  const patterns = [
-    /unsupported/i,
-    /not supported/i,
-    /can't upload/i,
-    /cannot upload/i,
-    /could not process/i,
-    /file type/i,
-    /file format/i,
-    /対応していません/,
-    /サポートされていません/,
-    /アップロードできません/,
-    /扱えません/,
-    /処理できません/,
-  ];
-  for (const scope of blueskyComposerScopes()) {
-    const text = scope instanceof HTMLElement
-      ? visibleTextWithoutEditable(scope)
-      : '';
-    if (patterns.some((pattern) => pattern.test(text))) return text.slice(0, 220);
-  }
-  return undefined;
-}
-
-function isBlueskyMediaPreviewElement(el: HTMLElement): boolean {
-  const rect = el.getBoundingClientRect();
-  const style = window.getComputedStyle(el);
-  if (rect.width <= 4 || rect.height <= 4 || style.display === 'none' || style.visibility === 'hidden') {
-    return false;
-  }
-  const text = [
-    el.getAttribute('alt'),
-    el.getAttribute('aria-label'),
-    el.getAttribute('data-testid'),
-    el.getAttribute('class'),
-    el.getAttribute('src'),
-    el.textContent,
-  ].filter(Boolean).join(' ').toLowerCase();
-  if (/profile|avatar/.test(text)) return false;
-  if (/add (image|video|media)|attach (image|video|media)|画像を追加|動画を追加|メディアを追加/.test(text)) return false;
-  if (el.tagName.toLowerCase() === 'img') return true;
-  if (el.tagName.toLowerCase() === 'video' || el.tagName.toLowerCase() === 'canvas') return true;
-  return /remove|delete|削除|video|media|attachment|画像|動画|添付/.test(text);
-}
-
-function visibleTextWithoutEditable(scope: HTMLElement): string {
-  const clone = scope.cloneNode(true) as HTMLElement;
-  for (const el of Array.from(clone.querySelectorAll('textarea, input, [contenteditable="true"]'))) {
-    el.remove();
-  }
-  return (clone.innerText ?? clone.textContent ?? '').replace(/\s+/g, ' ').trim();
 }
 
 /**
