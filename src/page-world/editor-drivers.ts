@@ -15,6 +15,7 @@ interface XDraftDriverOptions {
   waitFor?: (predicate: () => boolean, timeoutMs: number) => Promise<boolean>;
   sleep?: (ms: number) => Promise<void>;
   insertText?: (element: HTMLElement, text: string) => boolean;
+  clearText?: (element: HTMLElement) => boolean;
   maxAttempts?: number;
 }
 
@@ -117,17 +118,59 @@ export async function injectXDraftText(
       return false;
     }
   });
+  const clearText = options.clearText ?? ((element) => {
+    element.focus();
+    const selection = window.getSelection();
+    if (selection) {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+    try {
+      document.execCommand('selectAll', false);
+      return document.execCommand('delete', false);
+    } catch {
+      return false;
+    }
+  });
   const maxAttempts = options.maxAttempts ?? 3;
   const expectedText = normalizeXDraftText(text);
   let current = resolveCurrent() ?? initialElement;
-  const existing = normalizeXDraftText(readXEditableText(current));
+  let existing = normalizeXDraftText(readXEditableText(current));
   if (existing === expectedText) return current;
+
+  // tutti-issues#138: when an earlier chunk inject attempt failed partway
+  // through, the editor already holds a partial prefix (or stale text).
+  // Resume cleanly from a matching prefix, or clear non-prefix text before
+  // retrying segmented injection instead of failing every retry immediately.
+  let expected = '';
+  let segments = splitXDraftTextSegments(text);
   if (existing !== '') {
-    throw new Error('X Draft editor must be empty before segmented injection');
+    const resumed = findRemainingXDraftSegments(text, existing);
+    if (resumed) {
+      expected = resumed.initialExpected;
+      segments = resumed.remainingSegments;
+    } else {
+      clearText(current);
+      await sleep(350);
+      await waitFor(
+        () => {
+          const live = resolveCurrent();
+          return !!live && normalizeXDraftText(readXEditableText(live)) === '';
+        },
+        1_000,
+      );
+      current = resolveCurrent() ?? current;
+      existing = normalizeXDraftText(readXEditableText(current));
+      if (existing === expectedText) return current;
+      if (existing !== '') {
+        throw new Error('X Draft editor must be empty before segmented injection');
+      }
+    }
   }
 
-  let expected = '';
-  for (const segment of splitXDraftTextSegments(text)) {
+  for (const segment of segments) {
     if (segment.kind === 'paste') {
       const before = normalizeXDraftText(expected);
       expected += segment.text;
@@ -166,6 +209,36 @@ export async function injectXDraftText(
     throw new Error('X Draft editor did not retain the complete text');
   }
   return current;
+}
+
+function findRemainingXDraftSegments(
+  text: string,
+  existingNormalized: string,
+): { initialExpected: string; remainingSegments: XDraftTextSegment[] } | null {
+  if (!normalizeXDraftText(text).startsWith(existingNormalized)) return null;
+  const segments = splitXDraftTextSegments(text);
+  let prefix = '';
+  for (let i = 0; i < segments.length; i += 1) {
+    const segment = segments[i]!;
+    const chars = Array.from(segment.text);
+    for (let j = 0; j < chars.length; j += 1) {
+      prefix += chars[j]!;
+      const normalizedPrefix = normalizeXDraftText(prefix);
+      if (normalizedPrefix === existingNormalized) {
+        const tailText = chars.slice(j + 1).join('');
+        const remainingSegments: XDraftTextSegment[] = [];
+        if (tailText.length > 0) {
+          remainingSegments.push({ kind: segment.kind, text: tailText });
+        }
+        remainingSegments.push(...segments.slice(i + 1));
+        return { initialExpected: prefix, remainingSegments };
+      }
+      if (normalizedPrefix.length > existingNormalized.length) {
+        return null;
+      }
+    }
+  }
+  return null;
 }
 
 async function appendXDraftPiece(options: {

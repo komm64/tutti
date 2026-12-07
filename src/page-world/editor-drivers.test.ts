@@ -85,6 +85,65 @@ describe('page-world editor drivers', () => {
     expect(current.textContent).toBe('📰 #دوري_روشن #عاجل');
   });
 
+  it('resumes segmented injection when a prior attempt left a partial prefix (tutti-issues#138)', async () => {
+    document.body.innerHTML = '<div data-testid="tweetTextarea_1" contenteditable="true">body #ta</div>';
+    const current = document.querySelector<HTMLElement>('[data-testid="tweetTextarea_1"]')!;
+    const typed: string[] = [];
+    current.addEventListener('paste', (event) => {
+      current.textContent += (event as ClipboardEvent).clipboardData?.getData('text/plain') ?? '';
+    });
+
+    await injectXDraftText(current, 'body #tag tail', {
+      resolveCurrent: () => current,
+      waitFor: async (predicate) => predicate(),
+      sleep: async () => {},
+      insertText: (element, character) => {
+        typed.push(character);
+        element.textContent = `${element.textContent ?? ''}${character}`;
+        return true;
+      },
+    });
+
+    expect(typed).toEqual(['g']);
+    expect(current.textContent).toBe('body #tag tail');
+  });
+
+  it('clears stale non-prefix content before segmented injection (tutti-issues#138)', async () => {
+    document.body.innerHTML = '<div data-testid="tweetTextarea_1" contenteditable="true">stale text</div>';
+    const current = document.querySelector<HTMLElement>('[data-testid="tweetTextarea_1"]')!;
+    current.addEventListener('paste', (event) => {
+      current.textContent += (event as ClipboardEvent).clipboardData?.getData('text/plain') ?? '';
+    });
+
+    await injectXDraftText(current, 'fresh #tag', {
+      resolveCurrent: () => current,
+      waitFor: async (predicate) => predicate(),
+      sleep: async () => {},
+      clearText: (element) => {
+        element.textContent = '';
+        return true;
+      },
+      insertText: (element, character) => {
+        element.textContent = `${element.textContent ?? ''}${character}`;
+        return true;
+      },
+    });
+
+    expect(current.textContent).toBe('fresh #tag');
+  });
+
+  it('throws if stale non-prefix content cannot be cleared', async () => {
+    document.body.innerHTML = '<div data-testid="tweetTextarea_1" contenteditable="true">stuck text</div>';
+    const current = document.querySelector<HTMLElement>('[data-testid="tweetTextarea_1"]')!;
+
+    await expect(injectXDraftText(current, 'fresh #tag', {
+      resolveCurrent: () => current,
+      waitFor: async () => false,
+      sleep: async () => {},
+      clearText: () => false,
+    })).rejects.toThrow('X Draft editor must be empty before segmented injection');
+  });
+
   it('selects native, Lexical, Draft.js, and generic contenteditable drivers', () => {
     document.body.innerHTML = `
       <input id="input">

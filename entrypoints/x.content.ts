@@ -673,7 +673,8 @@ async function injectTextIntoXThreadTextarea(
       await injectTextIntoElement(text, `[data-tutti-marker="${marker}"]`);
     } catch (e) {
       lastError = e;
-      log.warn(`X: chunk ${index + 1} inject failed, retrying with the current editor (${attempt}/${maxAttempts})`);
+      const reason = e instanceof Error ? e.message : String(e);
+      log.warn(`X: chunk ${index + 1} inject failed (${reason}), retrying with the current editor (${attempt}/${maxAttempts})`);
       await sleep(250 + attempt * 150);
       continue;
     } finally {
