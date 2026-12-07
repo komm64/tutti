@@ -57,6 +57,10 @@ describe('page-world post capture rules', () => {
       'tumblr',
       'threads',
       'x',
+      'bluesky',
+      'misskey',
+      'tiktok',
+      'pixiv',
     ]);
     expect(new Set(POST_CAPTURE_RULES.map(({ id }) => id)).size)
       .toBe(POST_CAPTURE_RULES.length);
@@ -150,11 +154,116 @@ describe('page-world post capture rules', () => {
 
   it('keeps rules isolated to their supported host', () => {
     expect(createPagePostCaptureRules({
-      host: 'bsky.app',
-      origin: 'https://bsky.app',
+      host: 'www.youtube.com',
+      origin: 'https://www.youtube.com',
       readPending: () => ({}),
       onCaptured: vi.fn(),
     })).toEqual([]);
+  });
+
+  it('captures Bluesky createRecord responses directly', () => {
+    const captured = vi.fn();
+    const rules = createPagePostCaptureRules({
+      host: 'bsky.app',
+      origin: 'https://bsky.app',
+      readPending: () => ({ username: '@ren.bsky.social', textHash: 'bsky-hash' }),
+      onCaptured: captured,
+    });
+    expect(rules).toHaveLength(1);
+    const req = request(
+      'https://bsky.social/xrpc/com.atproto.repo.createRecord',
+      JSON.stringify({ collection: 'app.bsky.feed.post', record: { text: 'hi' } }),
+    );
+    const prep = rules[0]!.prepare(req);
+    expect(prep).not.toBeNull();
+    rules[0]!.capture(
+      { uri: 'at://did:plc:abc123/app.bsky.feed.post/3kxyz999', cid: 'bafy' },
+      req,
+      prep!.context,
+    );
+    expect(captured).toHaveBeenCalledWith({
+      platform: 'bluesky',
+      record: expect.objectContaining({
+        url: 'https://bsky.app/profile/ren.bsky.social/post/3kxyz999',
+        id: '3kxyz999',
+        textHash: 'bsky-hash',
+      }),
+    });
+  });
+
+  it('captures Misskey and custom Fediverse instance post responses', () => {
+    const captured = vi.fn();
+    const rules = createPagePostCaptureRules({
+      host: 'fediverse.example',
+      origin: 'https://fediverse.example',
+      readPending: () => ({ textHash: 'fedi-hash' }),
+      onCaptured: captured,
+    });
+    const misskeyRule = rules.find((r) => r.id === 'misskey');
+    const mastodonRule = rules.find((r) => r.id === 'mastodon');
+    expect(misskeyRule).toBeDefined();
+    expect(mastodonRule).toBeDefined();
+
+    const mkReq = request('https://fediverse.example/api/notes/create', '{"text":"hi"}');
+    const mkPrep = misskeyRule!.prepare(mkReq);
+    expect(mkPrep).not.toBeNull();
+    expect(mastodonRule!.prepare(mkReq)).toBeNull();
+    misskeyRule!.capture(
+      { createdNote: { id: '9zxy123456' } },
+      mkReq,
+      mkPrep!.context,
+    );
+    expect(captured).toHaveBeenCalledWith({
+      platform: 'misskey',
+      record: expect.objectContaining({
+        url: 'https://fediverse.example/notes/9zxy123456',
+        id: '9zxy123456',
+      }),
+    });
+  });
+
+  it('captures TikTok and Pixiv post creation responses', () => {
+    const tiktokCaptured = vi.fn();
+    const [tiktokRule] = createPagePostCaptureRules({
+      host: 'www.tiktok.com',
+      origin: 'https://www.tiktok.com',
+      readPending: () => ({ username: '@ren.fujimoto4', textHash: 'tt-hash' }),
+      onCaptured: tiktokCaptured,
+    });
+    const ttReq = request('https://www.tiktok.com/api/v1/web/project/post/', '{}');
+    const ttPrep = tiktokRule!.prepare(ttReq);
+    expect(ttPrep).not.toBeNull();
+    tiktokRule!.capture(
+      { item_id: '7716183051528604949' },
+      ttReq,
+      ttPrep!.context,
+    );
+    expect(tiktokCaptured).toHaveBeenCalledWith({
+      platform: 'tiktok',
+      record: expect.objectContaining({
+        url: 'https://www.tiktok.com/@ren.fujimoto4/video/7716183051528604949',
+        id: '7716183051528604949',
+      }),
+    });
+
+    const pixivCaptured = vi.fn();
+    const [pixivRule] = createPagePostCaptureRules({
+      host: 'www.pixiv.net',
+      origin: 'https://www.pixiv.net',
+      readPending: () => ({ textHash: 'px-hash' }),
+      onCaptured: pixivCaptured,
+    });
+    const pxReq = request('https://www.pixiv.net/ajax/work/add', '{}');
+    const pxPrep = pixivRule!.prepare(pxReq);
+    expect(pxPrep).not.toBeNull();
+    pixivRule!.capture({ body: { illust_id: '123456789' } }, pxReq, pxPrep!.context);
+    expect(pixivCaptured).toHaveBeenCalledWith({
+      platform: 'pixiv',
+      record: expect.objectContaining({
+        url: 'https://www.pixiv.net/artworks/123456789',
+        id: '123456789',
+      }),
+    });
   });
 });
 

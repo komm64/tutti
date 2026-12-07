@@ -1,7 +1,11 @@
 import {
+  extractBlueskyPostRecord,
   extractInstagramPostRecord,
   extractMastodonPostRecord,
+  extractMisskeyPostRecord,
+  extractPixivPostRecord,
   extractThreadsPostRecord,
+  extractTikTokPostRecord,
   extractTumblrPostRecord,
   extractXPostId,
   isInstagramConfigureUrl,
@@ -19,7 +23,11 @@ export type PostCapturePlatform =
   | 'mastodon'
   | 'tumblr'
   | 'threads'
-  | 'x';
+  | 'x'
+  | 'bluesky'
+  | 'misskey'
+  | 'tiktok'
+  | 'pixiv';
 
 export interface PostCapturePendingState {
   caption?: string;
@@ -40,6 +48,7 @@ interface PostCaptureRuleContext {
 
 interface PostCapturePlan {
   platform: PostCapturePlatform;
+  origin?: string;
   textHash?: string;
   blogName?: string;
   username?: string;
@@ -91,7 +100,7 @@ export const POST_CAPTURE_RULES: readonly PurePostCaptureRule[] = [
   },
   {
     id: 'mastodon',
-    supportsHost: (host) => /^mastodon\.social$/i.test(host),
+    supportsHost: (host) => /^mastodon\.social$/i.test(host) || (!isKnownNonFediverseHost(host) && !isDefaultMisskeyHost(host)),
     prepare: (request, { origin, pending }) => (
       isMastodonStatusCreateRequest(request, origin)
         ? { platform: 'mastodon', textHash: pending.textHash }
@@ -159,6 +168,82 @@ export const POST_CAPTURE_RULES: readonly PurePostCaptureRule[] = [
       return id
         ? { platform: 'x', record: { id, capturedAt: now } }
         : undefined;
+    },
+  },
+  {
+    id: 'bluesky',
+    supportsHost: (host) => /(?:^|\.)bsky\.app$/i.test(host),
+    prepare: (request, { pending }) => (
+      isBlueskyPostCreateRequest(request)
+        ? {
+            platform: 'bluesky',
+            textHash: pending.textHash,
+            username: pending.username,
+          }
+        : null
+    ),
+    capture: (payload, plan, now) => {
+      const record = extractBlueskyPostRecord(
+        payload,
+        plan.username,
+        plan.textHash,
+        now,
+      );
+      return record?.url ? { platform: 'bluesky', record } : undefined;
+    },
+  },
+  {
+    id: 'misskey',
+    supportsHost: (host) => isDefaultMisskeyHost(host) || (!isKnownNonFediverseHost(host) && !/^mastodon\.social$/i.test(host)),
+    prepare: (request, { origin, pending }) => (
+      isMisskeyNoteCreateRequest(request, origin)
+        ? { platform: 'misskey', origin, textHash: pending.textHash }
+        : null
+    ),
+    capture: (payload, plan, now) => {
+      if (!plan.origin) return undefined;
+      const record = extractMisskeyPostRecord(
+        payload,
+        plan.origin,
+        plan.textHash,
+        now,
+      );
+      return record?.url ? { platform: 'misskey', record } : undefined;
+    },
+  },
+  {
+    id: 'tiktok',
+    supportsHost: (host) => /(?:^|\.)tiktok\.com$/i.test(host),
+    prepare: (request, { pending }) => (
+      isTikTokPostCreateRequest(request)
+        ? {
+            platform: 'tiktok',
+            textHash: pending.textHash,
+            username: pending.username,
+          }
+        : null
+    ),
+    capture: (payload, plan, now) => {
+      const record = extractTikTokPostRecord(
+        payload,
+        plan.username,
+        plan.textHash,
+        now,
+      );
+      return record?.url || record?.id ? { platform: 'tiktok', record } : undefined;
+    },
+  },
+  {
+    id: 'pixiv',
+    supportsHost: (host) => /(?:^|\.)pixiv\.net$/i.test(host),
+    prepare: (request, { pending }) => (
+      isPixivWorkCreateRequest(request)
+        ? { platform: 'pixiv', textHash: pending.textHash }
+        : null
+    ),
+    capture: (payload, plan, now) => {
+      const record = extractPixivPostRecord(payload, plan.textHash, now);
+      return record?.url ? { platform: 'pixiv', record } : undefined;
     },
   },
 ];
@@ -247,4 +332,50 @@ function requestBodyText(body: unknown): string {
       .join('&');
   }
   return '';
+}
+
+function isDefaultMisskeyHost(host: string): boolean {
+  return /^misskey\.io$/i.test(host);
+}
+
+function isKnownNonFediverseHost(host: string): boolean {
+  return /(?:^|\.)(?:instagram\.com|tumblr\.com|threads\.(?:com|net)|x\.com|twitter\.com|bsky\.app|tiktok\.com|pixiv\.net|youtube\.com|deviantart\.com)$/i.test(host);
+}
+
+function isBlueskyPostCreateRequest(
+  request: Readonly<ObservedNetworkRequest>,
+): boolean {
+  if (request.method !== 'POST') return false;
+  if (!/\/xrpc\/com\.atproto\.repo\.createRecord(?:\?|$)/i.test(request.url)) {
+    return false;
+  }
+  const body = requestBodyText(request.body);
+  return !body || body.includes('app.bsky.feed.post');
+}
+
+function isMisskeyNoteCreateRequest(
+  request: Readonly<ObservedNetworkRequest>,
+  origin: string,
+): boolean {
+  if (request.method !== 'POST') return false;
+  try {
+    const parsed = new URL(request.url, origin);
+    return parsed.origin === origin && parsed.pathname === '/api/notes/create';
+  } catch {
+    return false;
+  }
+}
+
+function isTikTokPostCreateRequest(
+  request: Readonly<ObservedNetworkRequest>,
+): boolean {
+  if (request.method !== 'POST') return false;
+  return /\/(?:api\/v\d+\/web\/project\/post|aweme\/v\d+\/create\/aweme)(?:\/|\?|$)/i.test(request.url);
+}
+
+function isPixivWorkCreateRequest(
+  request: Readonly<ObservedNetworkRequest>,
+): boolean {
+  if (request.method !== 'POST') return false;
+  return /\/ajax\/(?:work\/add|illusts\/create)(?:\/|\?|$)/i.test(request.url);
 }

@@ -217,6 +217,28 @@ export default defineContentScript({
             username: localStorage.getItem('tutti:threads-pending-user') ?? undefined,
           };
         }
+        if (platform === 'bluesky') {
+          return {
+            textHash: localStorage.getItem('tutti:bluesky-pending-text-hash') ?? undefined,
+            username: localStorage.getItem('tutti:bluesky-pending-user') ?? undefined,
+          };
+        }
+        if (platform === 'misskey') {
+          return {
+            textHash: localStorage.getItem('tutti:misskey-pending-text-hash') ?? undefined,
+          };
+        }
+        if (platform === 'tiktok') {
+          return {
+            textHash: localStorage.getItem('tutti:tiktok-pending-text-hash') ?? undefined,
+            username: localStorage.getItem('tutti:tiktok-pending-user') ?? undefined,
+          };
+        }
+        if (platform === 'pixiv') {
+          return {
+            textHash: localStorage.getItem('tutti:pixiv-pending-text-hash') ?? undefined,
+          };
+        }
       } catch {
         // Capture remains best-effort when page storage is unavailable.
       }
@@ -249,6 +271,30 @@ export default defineContentScript({
           'tutti:threads-latest-post',
           record,
           ['tutti:threads-pending-text-hash', 'tutti:threads-pending-user'],
+        );
+      } else if (platform === 'bluesky') {
+        persistCaptureRecord(
+          'tutti:bluesky-latest-post',
+          record,
+          ['tutti:bluesky-pending-text-hash', 'tutti:bluesky-pending-user'],
+        );
+      } else if (platform === 'misskey') {
+        persistCaptureRecord(
+          'tutti:misskey-latest-post',
+          record,
+          ['tutti:misskey-pending-text-hash'],
+        );
+      } else if (platform === 'tiktok') {
+        persistCaptureRecord(
+          'tutti:tiktok-latest-post',
+          record,
+          ['tutti:tiktok-pending-text-hash', 'tutti:tiktok-pending-user'],
+        );
+      } else if (platform === 'pixiv') {
+        persistCaptureRecord(
+          'tutti:pixiv-latest-post',
+          record,
+          ['tutti:pixiv-pending-text-hash'],
         );
       } else {
         const captured = { id: record.id!, capturedAt: record.capturedAt };
