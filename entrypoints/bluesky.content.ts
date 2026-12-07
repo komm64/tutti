@@ -6,6 +6,7 @@ import type {
 } from '../src/messages';
 import { BLUESKY_EDITOR_SELECTOR, BLUESKY_SELECTORS, blueskyAdapter } from '../src/adapters/bluesky';
 import { executePostFlow, resolvePostButtonTimeoutMs } from '../src/utils/post-flow';
+import { runComposerEngine, type ComposerDriver } from '../src/utils/composer-engine';
 import {
   sleep,
   waitForCondition,
@@ -289,102 +290,92 @@ export default defineContentScript({
   }),
 });
 
+interface BlueskyComposerContext {
+  sel: typeof BLUESKY_SELECTORS;
+  hasVideo: boolean;
+  textChunks?: string[];
+}
+
+function createBlueskyComposerDriver(
+  textChunks?: string[],
+): ComposerDriver<BlueskyComposerContext> {
+  return {
+    platform: 'bluesky',
+    prepare: async ({ images, dryRun }) => {
+      const sel = await resolveSelectors('bluesky', BLUESKY_SELECTORS);
+      const hasVideo = !!images?.some((image) => image.type.startsWith('video/'));
+      log.info(`Bluesky runPost: dryRun=${dryRun} media=${images?.length ?? 0} video=${hasVideo}`);
+      return { sel, hasVideo, textChunks };
+    },
+    customCompose: async (ctx, { text, images, dryRun }) => {
+      if (ctx.textChunks && ctx.textChunks.length > 1) {
+        await executeBlueskyInlineThread(ctx.sel, ctx.textChunks, images, dryRun);
+        return;
+      }
+      if (images && images.length > 0) {
+        await attachBlueskyMedia(images, ctx.sel, ctx.hasVideo);
+      }
+      await executePostFlow({
+        prefillsViaUrl: blueskyAdapter.prefillsViaUrl,
+        textareaSelector: ctx.sel.textarea,
+        postButtonSelector: ctx.sel.postButton,
+        postButtonTexts: ['Publish', 'Post', '投稿', 'Publish post'],
+        text,
+        dryRun,
+        beforeSubmit: ctx.hasVideo ? assertBlueskyVideoAttached : undefined,
+        clickPostButton: () => clickElementInMainWorld(ctx.sel.postButton, undefined, { pacing: false }),
+      });
+    },
+    settle: async (ctx, { text }) => {
+      const stillOpen = () =>
+        document.querySelector('[data-testid="composer"]') ||
+        document.querySelector(BLUESKY_EDITOR_SELECTOR);
+      const closedQuickly = await waitForCondition<boolean>(() => stillOpen() ? null : true, {
+        timeoutMs: 10_000,
+        intervalMs: 300,
+      });
+      let idlePolls = 0;
+      let notified = false;
+      const closedEventually = closedQuickly || await waitForCondition<boolean>(() => {
+        if (!stillOpen()) return true;
+        idlePolls = isBlueskyPublishIdle(ctx.sel.postButton) ? idlePolls + 1 : 0;
+        if (idlePolls >= 2 && !notified) {
+          notified = true;
+          void browser.runtime.sendMessage({
+            type: 'USER_ACTION_REQUIRED',
+            platform: 'bluesky',
+            reason: 'confirmation',
+          }).catch(() => { /* background unavailable: compose remains visible */ });
+        }
+        return null;
+      }, {
+        timeoutMs: 5 * 60_000,
+        intervalMs: 1000,
+      });
+      if (!closedEventually) {
+        return {
+          status: 'uncertain',
+          error: t('runtimeBlueskyConfirmationTimeout'),
+        };
+      }
+      log.info('Bluesky: post 完了 verify (modal closed)');
+      const url = await fetchBlueskyRecentPostUrl(text);
+      return { status: 'confirmed', url };
+    },
+  };
+}
+
 async function runPost(
   text: string,
   images?: ImageAttachment[],
   dryRun?: boolean,
   textChunks?: string[],
 ): Promise<PostResultMessage> {
-  const sel = await resolveSelectors('bluesky', BLUESKY_SELECTORS);
-  const hasVideo = !!images?.some((image) => image.type.startsWith('video/'));
-  log.info(`Bluesky runPost: dryRun=${dryRun} media=${images?.length ?? 0} video=${hasVideo}`);
-
-  // v0.4.94: textChunks > 1 のとき Bluesky の inline thread compose UI を使う。
-  // compose modal の 「+」 button で reply block を追加して、 全 chunks を 1 click
-  // で thread 投稿する。
-  if (textChunks && textChunks.length > 1) {
-    await executeBlueskyInlineThread(
-      sel,
-      textChunks,
-      images,
-      dryRun,
-    );
-  } else {
-    if (images && images.length > 0) {
-      await attachBlueskyMedia(
-        images,
-        sel,
-        hasVideo,
-      );
-    }
-    await executePostFlow({
-      prefillsViaUrl: blueskyAdapter.prefillsViaUrl,
-      textareaSelector: sel.textarea,
-      postButtonSelector: sel.postButton,
-      postButtonTexts: ['Publish', 'Post', '投稿', 'Publish post'],
-      text,
-      dryRun,
-      beforeSubmit: hasVideo ? assertBlueskyVideoAttached : undefined,
-      clickPostButton: () => clickElementInMainWorld(sel.postButton, undefined, { pacing: false }),
-    });
-  }
-
-  // dryRun でなければ compose modal が閉じる (= post 完了) のを verify。
-  // Bluesky は Publish click をトリガに image upload + record create が走るので、
-  // click 後 ~ 数秒は modal が開いたままになる。 旧コードは afterClickDelayMs=1500
-  // で即 return → 直後に handlePostRequest が次 chunk の URL に tab.update する
-  // と、 in-flight の upload を kill して chunk 0 が silent fail
-  // ((1/2) 飛ばずに (2/2) のみ投稿される、 user 報告 2026-05-21)。
-  if (!dryRun) {
-    const stillOpen = () =>
-      document.querySelector('[data-testid="composer"]') ||
-      document.querySelector(BLUESKY_EDITOR_SELECTOR);
-    const closedQuickly = await waitForCondition<boolean>(() => stillOpen() ? null : true, {
-      timeoutMs: 10_000,
-      intervalMs: 300,
-    });
-    // Bluesky hides Publish while it uploads the media ("Uploading images..."),
-    // which can take well over 10 s. Only a composer whose Publish button is
-    // back is waiting for the user, so notify then, never on time alone.
-    let idlePolls = 0;
-    let notified = false;
-    const closedEventually = closedQuickly || await waitForCondition<boolean>(() => {
-      if (!stillOpen()) return true;
-      idlePolls = isBlueskyPublishIdle(sel.postButton) ? idlePolls + 1 : 0;
-      if (idlePolls >= 2 && !notified) {
-        notified = true;
-        void browser.runtime.sendMessage({
-          type: 'USER_ACTION_REQUIRED',
-          platform: 'bluesky',
-          reason: 'confirmation',
-        }).catch(() => { /* background unavailable: compose remains visible */ });
-      }
-      return null;
-    }, {
-      timeoutMs: 5 * 60_000,
-      intervalMs: 1000,
-    });
-    if (!closedEventually) {
-      throw new Error(t('runtimeBlueskyConfirmationTimeout'));
-    }
-    log.info('Bluesky: post 完了 verify (modal closed)');
-  }
-
-  // v0.5.8〜 DOM 経路でも post URL を取得する。 Bluesky は localStorage に session
-  // を持つので、 そこから accessJwt を取り出して getAuthorFeed で latest を引く。
-  // dryRun 時は scrape しない。
-  let url: string | undefined;
-  if (!dryRun) {
-    url = await fetchBlueskyRecentPostUrl(text);
-  }
-
-  return {
-    type: 'POST_RESULT',
-    platform: 'bluesky',
-    success: true,
-    confirmed: true,
-    url,
-  };
+  return await runComposerEngine(createBlueskyComposerDriver(textChunks), {
+    text,
+    images,
+    dryRun,
+  });
 }
 
 async function attachBlueskyMedia(

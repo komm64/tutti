@@ -5,7 +5,7 @@ import type {
 } from '../src/messages';
 import { THREADS_SELECTORS, threadsAdapter } from '../src/adapters/threads';
 import { findClickableByText, sleep, waitForCondition } from '../src/utils/dom';
-import { executePostFlow } from '../src/utils/post-flow';
+import { runComposerEngine, type ComposerDriver } from '../src/utils/composer-engine';
 import { clickElementInMainWorld } from '../src/utils/image';
 import { resolveSelectors } from '../src/utils/selector-overrides';
 import { bootstrapContentScript } from '../src/utils/content-script-bootstrap';
@@ -43,146 +43,141 @@ export default defineContentScript({
   }),
 });
 
-async function runPost(
-  text: string,
-  images?: ImageAttachment[],
-  dryRun?: boolean,
-): Promise<PostResultMessage> {
-  const sel = await resolveSelectors('threads', THREADS_SELECTORS);
-  const postingUser = detectThreadsUser()?.replace(/^@/, '') ?? null;
-  const hasMedia = !!images?.length;
-  const hasVideo = !!images?.some((image) => image.type.startsWith('video/'));
-  const postSettleTimeoutMs = hasVideo ? 90_000 : hasMedia ? 35_000 : 25_000;
-  const preSubmitPostUrl = normalizeThreadsPostUrl(location.href, location.origin);
-  const preSubmitProfilePostUrl = !dryRun && postingUser
-    ? await fetchLatestThreadsPostUrl(postingUser)
-    : undefined;
-  if (!dryRun) {
-    try {
-      localStorage.removeItem('tutti:threads-latest-post');
-      localStorage.setItem('tutti:threads-pending-text-hash', hashCaptureText(text));
-      if (postingUser) localStorage.setItem('tutti:threads-pending-user', postingUser);
-      else localStorage.removeItem('tutti:threads-pending-user');
-    } catch { /* ignore storage failures */ }
-  }
-  const replyTextareaSelector =
-    '[role="dialog"] div[contenteditable="true"][role="textbox"], [role="dialog"] div[contenteditable="plaintext-only"]';
-  const replyContinuation = await openReplyComposerIfOnPostPage('threads', replyTextareaSelector, {
-    timeoutMs: 20_000,
-    clickInMainWorld: true,
-  });
-  if (!replyContinuation) {
-    await ensureThreadsComposerOpen(sel.textarea, postingUser);
-  }
-  const textareaSelector = replyContinuation ? replyTextareaSelector : sel.textarea;
-  const dropTargetSelector = replyContinuation
-    ? '[role="dialog"] [role="textbox"]'
-    : sel.dropTarget;
-  await executePostFlow({
-    prefillsViaUrl: replyContinuation ? false : threadsAdapter.prefillsViaUrl,
-    textareaSelector,
+interface ThreadsComposerContext {
+  sel: typeof THREADS_SELECTORS;
+  postingUser: string | null;
+  hasMedia: boolean;
+  hasVideo: boolean;
+  postSettleTimeoutMs: number;
+  preSubmitPostUrl: string | undefined;
+  preSubmitProfilePostUrl: string | undefined;
+  replyContinuation: boolean;
+  textareaSelector: string;
+  dropTargetSelector: string | undefined;
+}
+
+const threadsComposerDriver: ComposerDriver<ThreadsComposerContext> = {
+  platform: 'threads',
+  prepare: async ({ text, images, dryRun }) => {
+    const sel = await resolveSelectors('threads', THREADS_SELECTORS);
+    const postingUser = detectThreadsUser()?.replace(/^@/, '') ?? null;
+    const hasMedia = !!images?.length;
+    const hasVideo = !!images?.some((image) => image.type.startsWith('video/'));
+    const postSettleTimeoutMs = hasVideo ? 90_000 : hasMedia ? 35_000 : 25_000;
+    const preSubmitPostUrl = normalizeThreadsPostUrl(location.href, location.origin);
+    const preSubmitProfilePostUrl = !dryRun && postingUser
+      ? await fetchLatestThreadsPostUrl(postingUser)
+      : undefined;
+    if (!dryRun) {
+      try {
+        localStorage.removeItem('tutti:threads-latest-post');
+        localStorage.setItem('tutti:threads-pending-text-hash', hashCaptureText(text));
+        if (postingUser) localStorage.setItem('tutti:threads-pending-user', postingUser);
+        else localStorage.removeItem('tutti:threads-pending-user');
+      } catch { /* ignore storage failures */ }
+    }
+    const replyTextareaSelector =
+      '[role="dialog"] div[contenteditable="true"][role="textbox"], [role="dialog"] div[contenteditable="plaintext-only"]';
+    const replyContinuation = await openReplyComposerIfOnPostPage('threads', replyTextareaSelector, {
+      timeoutMs: 20_000,
+      clickInMainWorld: true,
+    });
+    if (!replyContinuation) {
+      await ensureThreadsComposerOpen(sel.textarea, postingUser);
+    }
+    return {
+      sel,
+      postingUser,
+      hasMedia,
+      hasVideo,
+      postSettleTimeoutMs,
+      preSubmitPostUrl,
+      preSubmitProfilePostUrl,
+      replyContinuation,
+      textareaSelector: replyContinuation ? replyTextareaSelector : sel.textarea,
+      dropTargetSelector: replyContinuation
+        ? '[role="dialog"] [role="textbox"]'
+        : sel.dropTarget,
+    };
+  },
+  buildPostFlowOptions: (ctx, { text, images, dryRun }) => ({
+    prefillsViaUrl: ctx.replyContinuation ? false : threadsAdapter.prefillsViaUrl,
+    textareaSelector: ctx.textareaSelector,
     // Threads の post button は React Native Web で aria-label / data-testid が
     // 不安定。テキスト「投稿」「Post」で探す finder を使う。
     postButtonFinder: findThreadsPostButton,
-    fileInputSelector: sel.fileInput,
-    dropTargetSelector,
+    fileInputSelector: ctx.sel.fileInput,
+    dropTargetSelector: ctx.dropTargetSelector,
     mediaAttachOrder: ['input', 'drop'],
     text,
     images,
     postButtonTimeoutMs: 12000,
     dryRun,
-    requireMediaAccepted: hasMedia,
-    requireMediaPreview: hasMedia,
-    beforeDropDelayMs: hasMedia ? 5000 : undefined,
-    beforeSubmit: hasMedia ? () => assertThreadsMediaAttached(hasVideo ? 30_000 : 10_000) : undefined,
+    requireMediaAccepted: ctx.hasMedia,
+    requireMediaPreview: ctx.hasMedia,
+    beforeDropDelayMs: ctx.hasMedia ? 5000 : undefined,
     clickPostButton: () => clickLiveThreadsElement(
       () => findThreadsDialogPostButton(document, { requireEnabled: true }),
       false,
     ),
-  });
-  if (!dryRun) {
+  }),
+  mediaProof: (ctx) => ({
+    timeoutMs: ctx.hasVideo ? 30_000 : 10_000,
+    intervalMs: 250,
+    hasPreview: () => hasThreadsMediaPreview(document),
+    findRejection: () => {
+      const rejection = findThreadsMediaRejection(document);
+      return rejection ? `Threads rejected the media: ${rejection}` : null;
+    },
+    missingErrorMessage: 'Threads did not show the attached media preview before submit.',
+  }),
+  settle: async (ctx, { text }) => {
     const capturedPost = captureThreadsPostUrlWithinBudget(
       text,
-      postingUser,
-      preSubmitProfilePostUrl,
-      preSubmitPostUrl,
+      ctx.postingUser,
+      ctx.preSubmitProfilePostUrl,
+      ctx.preSubmitPostUrl,
       THREADS_URL_CAPTURE_TIMEOUT_MS,
     );
     const settlement = await settleThreadsPost({
-      timeoutMs: postSettleTimeoutMs,
-      isDraftOpen: () => isThreadsDraftOpen(text, textareaSelector),
-      findPostEvidence: () => findThreadsPostEvidenceUrl(text, preSubmitPostUrl),
+      timeoutMs: ctx.postSettleTimeoutMs,
+      isDraftOpen: () => isThreadsDraftOpen(text, ctx.textareaSelector),
+      findPostEvidence: () => findThreadsPostEvidenceUrl(text, ctx.preSubmitPostUrl),
       findRejection: () => findThreadsMediaRejection(document),
     });
     if (settlement.outcome === 'rejected') {
       return {
-        type: 'POST_RESULT',
-        platform: 'threads',
-        success: false,
-        flow: {
-          mode: 'post',
-          submitReached: true,
-          lastCompletedStep: 'click-submit',
-          failedStep: 'confirm-post',
-        },
+        status: 'rejected',
         error: `Threads rejected the post: ${settlement.rejection}`,
       };
     }
-
     if (settlement.outcome === 'confirmed') {
       log.info('Threads: post evidence observed after the initial submit');
     } else if (settlement.outcome === 'closed') {
       log.info('Threads: composer closed after the initial submit');
     }
-
-    // Prefer the direct/API evidence observed by settlement. Otherwise await
-    // the profile diff, without repeating the irreversible Post action.
     const captured = settlement.url ?? await capturedPost;
     if (captured) {
-      return {
-        type: 'POST_RESULT',
-        platform: 'threads',
-        success: true,
-        confirmed: true,
-        url: captured,
-      };
+      return { status: 'confirmed', url: captured };
     }
-
     if (settlement.outcome === 'uncertain') {
       return {
-        type: 'POST_RESULT',
-        platform: 'threads',
-        success: false,
-        uncertain: true,
-        userAction: 'check-post-before-retry',
-        flow: {
-          mode: 'post',
-          submitReached: true,
-          lastCompletedStep: 'click-submit',
-          failedStep: 'confirm-post',
-        },
+        status: 'uncertain',
         error:
           'Threads kept the original composer open and no post evidence appeared ' +
           'after one submit attempt. Check Threads before retrying.',
       };
     }
+    return { status: 'settled' };
+  },
+};
 
-    // Closure is useful submit evidence, but the background confirmation policy
-    // will downgrade this URL-less result to uncertain before recording success.
-    return {
-      type: 'POST_RESULT',
-      platform: 'threads',
-      success: true,
-      confirmed: false,
-    };
-  }
-
-  return {
-    type: 'POST_RESULT',
-    platform: 'threads',
-    success: true,
-    confirmed: true,
-  };
+async function runPost(
+  text: string,
+  images?: ImageAttachment[],
+  dryRun?: boolean,
+): Promise<PostResultMessage> {
+  return await runComposerEngine(threadsComposerDriver, { text, images, dryRun });
 }
 
 async function ensureThreadsComposerOpen(
@@ -235,17 +230,6 @@ async function clickLiveThreadsElement(
   } finally {
     target.removeAttribute('data-tutti-click-marker');
   }
-}
-
-async function assertThreadsMediaAttached(timeoutMs: number): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    const rejection = findThreadsMediaRejection(document);
-    if (rejection) throw new Error(`Threads rejected the media: ${rejection}`);
-    if (hasThreadsMediaPreview(document)) return;
-    await sleep(150);
-  }
-  throw new Error('Threads media attachment was not accepted; refusing to publish without media.');
 }
 
 async function captureThreadsPostUrlWithinBudget(
