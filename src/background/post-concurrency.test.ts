@@ -97,4 +97,26 @@ describe('post execution plan', () => {
       ]);
     expect(resolvePostConcurrency(['x', 'bluesky', 'tumblr', 'instagram'], false, { hasVideo: true })).toBe(1);
   });
+
+  it('serializes video DOM real posts in the foreground lane while keeping API lane parallel (tutti-issues#139)', () => {
+    const platforms = ['x', 'bluesky', 'threads', 'mastodon', 'misskey', 'tiktok'] as const;
+    expect(buildPostExecutionPlan(platforms, true, {
+      hasVideo: true,
+      apiPlatforms: ['mastodon'],
+    }).lanes).toEqual([
+      {
+        id: 'api',
+        platforms: ['mastodon'],
+        concurrency: 3,
+        forceForeground: false,
+        transportPolicy: 'api-only',
+      },
+      {
+        id: 'foreground',
+        platforms: ['x', 'bluesky', 'threads', 'misskey', 'tiktok'],
+        concurrency: 1,
+        forceForeground: true,
+      },
+    ]);
+  });
 });

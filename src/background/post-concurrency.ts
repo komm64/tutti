@@ -92,7 +92,11 @@ function buildRealPostExecutionPlan(
   for (const platform of platforms) {
     if (apiSet.has(platform)) {
       api.push(platform);
-    } else if (needsForegroundRealPost(platform)) {
+    } else if (options.hasVideo || needsForegroundRealPost(platform)) {
+      // tutti-issues#139: background DOM tabs carrying a video payload get
+      // throttled by Chrome while foreground tabs run, causing drop timeouts
+      // (Misskey) and stalled video uploads (Bluesky). Serialize all DOM video
+      // posts in the foreground lane, matching preview mode.
       foreground.push(platform);
     } else {
       background.push(platform);
