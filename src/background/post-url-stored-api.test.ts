@@ -51,7 +51,7 @@ describe('stored API post URL capture', () => {
     vi.stubGlobal('browser', { scripting: { executeScript } });
 
     await expect(captureStoredApiPostUrl(
-      'bluesky',
+      'youtube',
       42,
       'hello',
       vi.fn(),

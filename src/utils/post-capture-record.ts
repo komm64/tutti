@@ -533,3 +533,123 @@ function walkObject(
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
+
+const AT_POST_URI_RE = /^at:\/\/([^/]+)\/app\.bsky\.feed\.post\/([A-Za-z0-9]+)$/;
+const TIKTOK_VIDEO_URL_RE = /^https:\/\/(?:www\.)?tiktok\.com\/@[^/]+\/video\/(\d+)/;
+
+export function extractBlueskyPostRecord(
+  payload: unknown,
+  username?: string,
+  textHash?: string,
+  now = Date.now(),
+): CapturedPostRecord | undefined {
+  let uri: string | undefined;
+  walkObject(payload, (key, value) => {
+    if (uri || typeof value !== 'string') return;
+    if (key.toLowerCase() === 'uri' && AT_POST_URI_RE.test(value)) {
+      uri = value;
+    }
+  });
+  if (!uri) return undefined;
+  const match = uri.match(AT_POST_URI_RE);
+  if (!match) return undefined;
+  const [, repo, rkey] = match;
+  const handle = username?.trim().replace(/^@/, '') || repo;
+  return {
+    url: `https://bsky.app/profile/${handle}/post/${rkey}`,
+    id: rkey,
+    username: handle,
+    capturedAt: now,
+    textHash,
+  };
+}
+
+export function extractMisskeyPostRecord(
+  payload: unknown,
+  origin: string,
+  textHash?: string,
+  now = Date.now(),
+): CapturedPostRecord | undefined {
+  if (!payload || typeof payload !== 'object') return undefined;
+  const normalizedOrigin = origin.replace(/\/$/, '');
+  const root = payload as { createdNote?: { id?: unknown }; id?: unknown };
+  const rawId =
+    typeof root.createdNote?.id === 'string' && root.createdNote.id.trim()
+      ? root.createdNote.id.trim()
+      : typeof root.id === 'string' && root.id.trim()
+        ? root.id.trim()
+        : undefined;
+  if (!rawId || !/^[A-Za-z0-9_-]{6,}$/.test(rawId)) return undefined;
+  return {
+    url: `${normalizedOrigin}/notes/${rawId}`,
+    id: rawId,
+    capturedAt: now,
+    textHash,
+  };
+}
+
+export function extractTikTokPostRecord(
+  payload: unknown,
+  username?: string,
+  textHash?: string,
+  now = Date.now(),
+): CapturedPostRecord | undefined {
+  let url: string | undefined;
+  let id: string | undefined;
+  walkObject(payload, (key, value) => {
+    const lowerKey = key.toLowerCase();
+    if (typeof value === 'string') {
+      const urlMatch = value.match(TIKTOK_VIDEO_URL_RE);
+      if (!url && urlMatch) {
+        url = urlMatch[0];
+        if (!id) id = urlMatch[1];
+      }
+      if (
+        !id &&
+        (lowerKey === 'item_id' || lowerKey === 'aweme_id' || lowerKey === 'video_id') &&
+        /^\d{10,}$/.test(value)
+      ) {
+        id = value;
+      }
+    } else if (typeof value === 'number' && Number.isSafeInteger(value) && value > 1_000_000_000) {
+      if (!id && (lowerKey === 'item_id' || lowerKey === 'aweme_id')) {
+        id = String(value);
+      }
+    }
+  });
+  const cleanUser = username?.trim().replace(/^@/, '');
+  if (!url && id && cleanUser) {
+    url = `https://www.tiktok.com/@${cleanUser}/video/${id}`;
+  }
+  if (!url && !id) return undefined;
+  return {
+    url,
+    id,
+    username: cleanUser,
+    capturedAt: now,
+    textHash,
+  };
+}
+
+export function extractPixivPostRecord(
+  payload: unknown,
+  textHash?: string,
+  now = Date.now(),
+): CapturedPostRecord | undefined {
+  let id: string | undefined;
+  walkObject(payload, (key, value) => {
+    if (id) return;
+    const lowerKey = key.toLowerCase();
+    if (lowerKey === 'illust_id' || lowerKey === 'work_id' || lowerKey === 'illustid') {
+      const str = typeof value === 'number' ? String(value) : typeof value === 'string' ? value.trim() : '';
+      if (/^\d{5,}$/.test(str)) id = str;
+    }
+  });
+  if (!id) return undefined;
+  return {
+    url: `https://www.pixiv.net/artworks/${id}`,
+    id,
+    capturedAt: now,
+    textHash,
+  };
+}

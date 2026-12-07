@@ -1,17 +1,26 @@
 import type { PlatformId } from '../types/platform';
 import { readFreshCapturedPost } from '../utils/post-capture-record';
 
-const STORED_API_CAPTURE_KEYS: Partial<Record<PlatformId, string>> = {
-  instagram: 'tutti:ig-latest-post',
-  mastodon: 'tutti:mastodon-latest-post',
-  threads: 'tutti:threads-latest-post',
-  tumblr: 'tutti:tumblr-latest-post',
+interface StoredApiCaptureStrategy {
+  key: string;
+  maxAttempts: number;
+}
+
+const STORED_API_CAPTURE_STRATEGIES: Partial<Record<PlatformId, StoredApiCaptureStrategy>> = {
+  bluesky: { key: 'tutti:bluesky-latest-post', maxAttempts: 4 },
+  instagram: { key: 'tutti:ig-latest-post', maxAttempts: 30 },
+  mastodon: { key: 'tutti:mastodon-latest-post', maxAttempts: 30 },
+  misskey: { key: 'tutti:misskey-latest-post', maxAttempts: 4 },
+  pixiv: { key: 'tutti:pixiv-latest-post', maxAttempts: 4 },
+  threads: { key: 'tutti:threads-latest-post', maxAttempts: 30 },
+  tiktok: { key: 'tutti:tiktok-latest-post', maxAttempts: 4 },
+  tumblr: { key: 'tutti:tumblr-latest-post', maxAttempts: 30 },
 };
 
 export function storedApiCaptureKey(
   platform: PlatformId,
 ): string | undefined {
-  return STORED_API_CAPTURE_KEYS[platform];
+  return STORED_API_CAPTURE_STRATEGIES[platform]?.key;
 }
 
 export async function captureStoredApiPostUrl(
@@ -21,10 +30,10 @@ export async function captureStoredApiPostUrl(
   debug: (message: string) => void,
   minCapturedAt?: number,
 ): Promise<string | undefined> {
-  const key = storedApiCaptureKey(platform);
-  if (!key) return undefined;
+  const strategy = STORED_API_CAPTURE_STRATEGIES[platform];
+  if (!strategy) return undefined;
 
-  for (let attempt = 0; attempt < 30; attempt += 1) {
+  for (let attempt = 0; attempt < strategy.maxAttempts; attempt += 1) {
     try {
       const results = await browser.scripting.executeScript({
         target: { tabId },
@@ -35,7 +44,7 @@ export async function captureStoredApiPostUrl(
             return null;
           }
         },
-        args: [key],
+        args: [strategy.key],
         world: 'MAIN',
       });
       const raw = results?.[0]?.result;
