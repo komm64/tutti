@@ -119,4 +119,27 @@ describe('post execution plan', () => {
       },
     ]);
   });
+
+  it('serializes image-bearing background DOM real posts to avoid upload throttling', () => {
+    const plan = buildPostExecutionPlan(['bluesky', 'misskey', 'mastodon'], true, {
+      hasImages: true,
+      apiPlatforms: ['bluesky'],
+    });
+    expect(plan.lanes).toEqual([
+      {
+        id: 'api',
+        platforms: ['bluesky'],
+        concurrency: 3,
+        forceForeground: false,
+        transportPolicy: 'api-only',
+      },
+      {
+        id: 'background',
+        platforms: ['misskey', 'mastodon'],
+        concurrency: 1,
+        forceForeground: false,
+        forceBackground: true,
+      },
+    ]);
+  });
 });

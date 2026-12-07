@@ -29,6 +29,7 @@ export interface PostExecutionPlan {
 
 export interface PostExecutionPlanOptions {
   hasVideo?: boolean;
+  hasImages?: boolean;
   apiPlatforms?: readonly PlatformId[];
 }
 
@@ -125,7 +126,7 @@ function buildRealPostExecutionPlan(
     lanes.push({
       id: 'background',
       platforms: background,
-      concurrency: options.hasVideo ? 1 : REAL_BACKGROUND_CONCURRENCY,
+      concurrency: options.hasVideo || options.hasImages ? 1 : REAL_BACKGROUND_CONCURRENCY,
       forceForeground: false,
       forceBackground: true,
     });

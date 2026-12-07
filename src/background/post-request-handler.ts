@@ -19,6 +19,7 @@ import {
   withPostImplementationDiagnostics,
   withPostTiming,
 } from './post-result-policy';
+import { runPostPreflight } from './post-preflight';
 import { runPostScheduler } from './post-scheduler';
 import { isAmbiguousPostDispatchError } from './post-confirmation';
 import { resolveCredentialBackedApiPlatforms } from './platform-strategies';
@@ -134,18 +135,40 @@ export function createPostRequestHandler(options: PostRequestHandlerOptions) {
           return [...rejectedResults, ...mobileResults];
         }
 
+        const preflightSettings = await getSettings();
+        const preflight = await runPostPreflight({
+          platforms,
+          text: request.text,
+          images: request.images,
+          autoPost,
+          settings: preflightSettings,
+        });
+        const preflightBlocked = preflight.blockedResults.map(annotateImplementation);
+        for (const blocked of preflightBlocked) {
+          appendBackgroundLog(
+            `Preflight blocked platform=${blocked.platform} step=${blocked.flow?.failedStep ?? 'preflight'} error=${blocked.error ?? ''}`,
+          );
+          recordPlatformProgress(blocked);
+        }
+        const runnablePlatforms = preflight.runnablePlatforms;
+        if (runnablePlatforms.length === 0) {
+          clearBadge();
+          openedTabs.clear();
+          return [...rejectedResults, ...preflightBlocked];
+        }
+
         const requestHasVideo = request.images?.some(
           (image) => image.type.startsWith('video/'),
         ) === true;
         const apiPlatforms = autoPost
-          ? await resolveCredentialBackedApiPlatforms(platforms)
+          ? await resolveCredentialBackedApiPlatforms(runnablePlatforms)
           : [];
         const apiPlatformSet = new Set(apiPlatforms);
         // Previews need the full-size window too: below X's desktop breakpoint
         // its compact composer never enables Post for a video, so a preview
         // waited for media readiness until timeout (tutti-issues#112).
         const foregroundVideoWindow = requestHasVideo &&
-          platforms.some((platform) => !apiPlatformSet.has(platform));
+          runnablePlatforms.some((platform) => !apiPlatformSet.has(platform));
         const postingWindow = createPostingWindowSession({
           focusMode: foregroundVideoWindow ? 'foreground-video' : 'background',
           initialUrl: foregroundVideoWindow
@@ -171,7 +194,7 @@ export function createPostRequestHandler(options: PostRequestHandlerOptions) {
           // 投稿前に動画を安全な MP4/H.264/AAC へ正規化し、必要に応じて
           // size/trim/letterbox も同じ経路で処理する。
           adjustedImages = await maybeCompressVideoForBudget(
-            platforms,
+            runnablePlatforms,
             request.images,
             request.trimVideoToSeconds,
             {
@@ -183,12 +206,16 @@ export function createPostRequestHandler(options: PostRequestHandlerOptions) {
           const hasVideo = adjustedImages?.some(
             (image) => image.type.startsWith('video/'),
           ) === true;
+          const hasImages = adjustedImages?.some(
+            (image) => !image.type.startsWith('video/'),
+          ) === true;
           const schedulerStartedAt = Date.now();
           const executionResults = await runPostScheduler({
-            platforms,
+            platforms: runnablePlatforms,
             autoPost,
             planOptions: {
               hasVideo,
+              hasImages,
               apiPlatforms,
             },
             post: async (platform, execution) => {
@@ -296,7 +323,7 @@ export function createPostRequestHandler(options: PostRequestHandlerOptions) {
             },
             onResult: recordPlatformProgress,
           });
-          const results = [...rejectedResults, ...executionResults];
+          const results = [...rejectedResults, ...preflightBlocked, ...executionResults];
 
           if (shouldRunPostCompletionSideEffects(autoPost, executionResults)) {
             notifyResults(results);
