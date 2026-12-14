@@ -1,5 +1,5 @@
 import type { PlatformId, PostRequestMessage, PostResultMessage } from '../messages';
-import { isDurablePostedResult, pollPostRequestResult, type RuntimeSendMessage } from '../popup/post-submit';
+import { isDurablePostedResult, pollPostRequestResult, type RuntimeSendMessage } from './post-submit';
 import type { HistoryEntry } from '../storage/history';
 import { t } from '../utils/i18n';
 

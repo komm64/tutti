@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { PostRequestMessage } from '../messages';
 import { t } from '../utils/i18n';
-import { failedHistoryTargets, needsHistoryReview, submitHistoryRepost } from './repost';
+import { failedHistoryTargets, needsHistoryReview, submitHistoryRepost } from './history-repost';
 
 const request: PostRequestMessage = {
   type: 'POST_REQUEST', requestId: 'again', intent: 'history-repost', sourceHistoryEntryId: 'item',

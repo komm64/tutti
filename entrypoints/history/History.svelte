@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { ImageAttachment, PlatformId, PostRequestMessage } from '../../src/messages';
   import { clearPostHistory, getPostHistory, getSettings, removeHistoryEntry, RESPONSIBLE_USE_ACK_VERSION, type HistoryEntry } from '../../src/storage';
-  import { failedHistoryTargets, needsHistoryReview, submitHistoryRepost } from '../../src/history/repost';
+  import { failedHistoryTargets, needsHistoryReview, submitHistoryRepost } from '../../src/popup/history-repost';
   import { packAttachmentForTransfer, releaseAttachmentTransfers } from '../../src/utils/attachment';
   import { arrayBufferToBase64 } from '../../src/utils/base64';
   import { formatRelTime } from '../../src/utils/formatters';

@@ -3,7 +3,7 @@
     PlatformId,
     PostResultMessage,
   } from '../../src/messages';
-  import { failedHistoryTargets } from '../../src/history/repost';
+  import { failedHistoryTargets } from '../../src/popup/history-repost';
   import { getAdapter } from '../../src/adapters/registry';
   import { initLogLevelFromSettings } from '../../src/utils/logger';
   import {
