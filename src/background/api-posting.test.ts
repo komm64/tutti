@@ -61,6 +61,7 @@ describe('tryApiPath', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(getLastSeenUsers).mockResolvedValue({ bluesky: '@alice.test' });
     getCreds.mockResolvedValue({
       bluesky: { identifier: 'alice.test', appPassword: 'xxxx-xxxx-xxxx-xxxx' },
     });
@@ -230,7 +231,17 @@ describe('tryApiPath', () => {
 
     beforeEach(() => {
       getCreds.mockResolvedValue({});
-      lastSeen.mockResolvedValue({});
+      lastSeen.mockResolvedValue({ bluesky: '@alice.test' });
+    });
+
+    it.each([undefined, '', '   ', '@'])('does not ask a tab for a session without an expected handle (%s)', async (handle) => {
+      lastSeen.mockResolvedValue({ bluesky: handle });
+      stubSession(VALID_JWT);
+      expect(await tryApiPath('bluesky', 'hello')).toBe('no-credentials');
+      expect(await tryApiThreadPath('bluesky', ['a', 'b'])).toBe('no-credentials');
+      expect(browser.tabs.sendMessage).not.toHaveBeenCalled();
+      expect(postBlueskySession).not.toHaveBeenCalled();
+      expect(postBlueskyThreadSession).not.toHaveBeenCalled();
     });
 
     it('uses the session when it matches the expected account', async () => {
