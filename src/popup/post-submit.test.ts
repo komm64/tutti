@@ -118,9 +118,9 @@ describe('popup post submit policy', () => {
     });
 
     expect(sent.slice(1)).toEqual([
-      { type: 'GET_BG_STATE' },
-      { type: 'GET_BG_STATE' },
-      { type: 'GET_BG_STATE' },
+      { type: 'GET_BG_STATE', requestId },
+      { type: 'GET_BG_STATE', requestId },
+      { type: 'GET_BG_STATE', requestId },
     ]);
     expect(response?.results).toEqual([
       { type: 'POST_RESULT', platform: 'x', success: true },

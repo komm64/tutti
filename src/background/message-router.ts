@@ -7,6 +7,8 @@ import {
   decodeMessageWithDiagnostics,
   type MessageDecodeDiagnostics,
 } from '../utils/message-decoder';
+import { releaseAttachmentTransfers } from '../utils/attachment';
+import { t } from '../utils/i18n';
 import type { DiagnosticsReport } from './diagnostics';
 import type { ApplyExtensionUpdateResult } from './extension-update';
 import type { PersistentLogBuffer } from './log-buffer';
@@ -104,6 +106,13 @@ export interface BackgroundMessageRouterOptions {
 export function createBackgroundMessageRouter(
   options: BackgroundMessageRouterOptions,
 ): RuntimeMessageListener {
+  // The posting state, progress broadcast and tab registry have a single
+  // owner. Claim it synchronously, before settings/fingerprint lookups.
+  let activeRefs: Set<string | undefined> | undefined;
+  // A new request may start between another request finishing and its UI's
+  // next poll. Keep a bounded set of receipts, never the drafts or binaries.
+  const completed = new Map<string, ReturnType<PostingStateManager['snapshot']>>();
+
   const handlers = defineHandlers({
     USER_ACTION_REQUIRED: (message, { sender }) => {
       const tabId = sender.tab?.id;
@@ -130,6 +139,11 @@ export function createBackgroundMessageRouter(
       options.postingState.setCompression(null);
     },
     CLEAR_POSTING_STATE: (_message, { sendResponse }) => {
+      if (activeRefs) {
+        sendResponse({ ok: false });
+        return false;
+      }
+      completed.clear();
       options.postingState.clearPostingState();
       options.clearBadge();
       sendResponse({ ok: true });
@@ -144,7 +158,12 @@ export function createBackgroundMessageRouter(
         }));
       return true;
     },
-    GET_BG_STATE: (_message, { sendResponse }) => {
+    GET_BG_STATE: (message, { sendResponse }) => {
+      const receipt = message.requestId && completed.get(message.requestId);
+      if (receipt && options.postingState.snapshot().postingState?.requestId !== message.requestId) {
+        sendResponse(receipt);
+        return true;
+      }
       if (options.postingState.shouldClearBadgeOnRead()) {
         options.clearBadge();
       }
@@ -190,6 +209,15 @@ export function createBackgroundMessageRouter(
       return true;
     },
     POST_REQUEST: (message, { sendResponse }) => {
+      const owned = activeRefs;
+      if (owned) {
+        const unused = message.images?.filter((image) => image.dataRef && !owned.has(image.dataRef));
+        void releaseAttachmentTransfers(unused).catch(() => {});
+        sendResponse({ accepted: false, requestId: message.requestId, error: t('runtimePostingBusy') });
+        return false;
+      }
+      activeRefs = new Set(message.images?.map((image) => image.dataRef));
+      completed.delete(message.requestId);
       void options.handlePostRequest(message)
         .catch((error: unknown) => {
           const detail = errorMessage(error);
@@ -201,6 +229,13 @@ export function createBackgroundMessageRouter(
             message.platforms,
             detail,
           );
+        })
+        .finally(() => {
+          activeRefs = undefined;
+          const state = options.postingState.snapshot();
+          if (state.postingState?.requestId !== message.requestId || !state.postingState.done) return;
+          completed.set(message.requestId, state);
+          if (completed.size > 10) completed.delete(completed.keys().next().value!);
         });
       sendResponse({ accepted: true, requestId: message.requestId });
       return false;
