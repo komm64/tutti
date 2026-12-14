@@ -3,7 +3,7 @@
 Japanese version: [PRIVACY.ja.md](./PRIVACY.ja.md)
 Web version: <https://tutti.komm64.com/privacy.html>
 
-Last updated: 2026-05-23 (v0.5.0)
+Last updated: 2026-12-14 (v0.5.65 storage details)
 
 Tutti is a Chrome extension whose purpose is to let users cross-post the same
 content (text, images, video) to multiple social networks (X, Bluesky, Threads,
@@ -69,23 +69,40 @@ so even if redaction ever breaks, external observers cannot see the content.
 
 ## 2. Locally stored data
 
-The following is stored only inside your browser via Chrome's `storage` API.
-Nothing is transmitted off-device by Tutti.
+Tutti uses Chrome extension storage and IndexedDB. Settings can sync
+between browsers through Chrome Sync; drafts and post history are local
+to this browser profile.
 
 - **Settings** (`chrome.storage.sync`): Mastodon / Misskey instance URLs,
   autoPost toggle, display mode, selector override URL, etc. May be
   replicated to your other devices via Chrome Sync if you are signed into
   Chrome.
-- **Drafts** (`chrome.storage.session`): In-progress post text and attached
-  media (images / video). Auto-cleared when the browser exits.
+- **Drafts**: Text is kept in `chrome.storage.session` and cleared when the
+  browser session ends. Attached images and videos can survive a restart
+  because Tutti stores them separately in IndexedDB. Clearing the draft or
+  saving a draft without media removes its stored attachments.
+- **Media transfers**: Tutti uses IndexedDB to pass large files between
+  extension components. Cleanup runs after processing; interrupted transfers
+  may leave local copies.
 - **Selected SNS** (`chrome.storage.local`): The SNS you ticked as post
   targets. Persists across sessions for convenience; device-local only.
 - **Last seen usernames** (`chrome.storage.local`): The currently-logged-in
   username on each SNS, displayed in the popup so you can confirm which
   account will receive the post. Device-local only.
-- **Post history** (`chrome.storage.local`): The last 20 posts: first 80
-  characters of text, target platforms, success/failure per platform, and
-  timestamp. Device-local only.
+- **Post history** (`chrome.storage.local`): Up to 20 entries. Each can
+  include the full text as well as an 80-character preview, a content hash,
+  target networks, timestamps, post URLs, per-network results and error
+  details. The History page lets you delete individual entries or clear the
+  list.
+- **History media** (IndexedDB): Tutti can keep local copies of images and
+  videos. Images are normally reduced to JPEG previews; the original can be
+  kept if conversion is unavailable. Deleting an entry also requests removal
+  of its media. When the background worker starts, Tutti checks for media
+  at least seven days old and attempts to remove it. This is not a fixed
+  deletion deadline.
+- **Diagnostics and notifications** (`chrome.storage.local`): Tutti keeps a
+  rolling log of up to 1,000 entries. Interaction notifications can also
+  store post URLs, text excerpts, counts and the last check or notification.
 - **API credentials** (`chrome.storage.local`): Only if you explicitly
   enabled the official-API path for Bluesky / Mastodon / Misskey: your
   Bluesky app password or Mastodon / Misskey access token.
