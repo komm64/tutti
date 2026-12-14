@@ -65,7 +65,10 @@ export function measureTextForPlatform(platform: PlatformId, text: string): numb
 
 export function splitTextForPlatform(platform: PlatformId, text: string, limit: number): string[] {
   if (platform === 'x') return splitXText(text, limit);
-  return splitText(text, limit, (value) => measureTextForPlatform(platform, value));
+  return splitText(
+    text, limit, (value) => measureTextForPlatform(platform, value),
+    platform === 'bluesky' ? () => 1 : (grapheme) => grapheme.length,
+  );
 }
 
 function splitXText(text: string, limit: number): string[] {
@@ -82,11 +85,17 @@ function splitXText(text: string, limit: number): string[] {
   });
 
   if (replacements.length === 0) {
-    return splitText(text, limit, measureXText);
+    return splitText(text, limit, measureXText, /https?:\/\//i.test(text) ? undefined : measureXPlainText);
   }
 
   const placeholderWeights = new Map(replacements.map(({ placeholder }) => [placeholder, 23]));
-  const chunks = splitText(compressed, limit, (value) => measureCompressedXText(value, placeholderWeights));
+  const chunks = splitText(
+    compressed, limit, (value) => measureCompressedXText(value, placeholderWeights),
+    // If the placeholder pool was exhausted, raw URLs need whole-prefix measurement.
+    /https?:\/\//i.test(compressed)
+      ? undefined
+      : (grapheme) => placeholderWeights.get(grapheme) ?? measureXPlainText(grapheme),
+  );
   return chunks.map((chunk) => restoreUrlPlaceholders(chunk, replacements));
 }
 
@@ -112,7 +121,7 @@ function restoreUrlPlaceholders(
 ): string {
   let restored = text;
   for (const { placeholder, url } of replacements) {
-    restored = restored.replaceAll(placeholder, url);
+    restored = restored.replaceAll(placeholder, () => url);
   }
   return restored;
 }

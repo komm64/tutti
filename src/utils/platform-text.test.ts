@@ -56,3 +56,16 @@ describe('X weighted text splitting', () => {
     chunks.forEach((chunk) => expect(measureTextForPlatform('x', chunk)).toBeLessThanOrEqual(280));
   });
 });
+
+it('keeps literal replacement patterns in X URLs', () => {
+  const url = 'https://example.test/?a=$&b=$$';
+  expect(splitTextForPlatform('x', 'hello ' + url, 280)).toEqual(['hello ' + url]);
+});
+
+it.each(['x', 'bluesky'] as const)('keeps long %s threads in budget at double-digit indices', (platform) => {
+  const text = '🍒'.repeat(3500);
+  const chunks = splitTextForPlatform(platform, text, 280);
+  expect(chunks.length).toBeGreaterThan(10);
+  expect(chunks.every((chunk) => measureTextForPlatform(platform, chunk) <= 280)).toBe(true);
+  expect(chunks.map((c) => c.replace(/^\(\d+\/\d+\) /, '')).join('')).toBe(text);
+});
