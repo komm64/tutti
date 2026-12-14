@@ -9,7 +9,14 @@
  */
 export type TextMeasure = (text: string) => number;
 
-export function splitText(text: string, limit: number, measure: TextMeasure = (s) => s.length): string[] {
+export function splitText(
+  text: string,
+  limit: number,
+  measure: TextMeasure = (s) => s.length,
+  // Only provide this when weights are non-negative and additive at grapheme
+  // boundaries (e.g. after replacing X URLs with single placeholders).
+  graphemeWeight?: TextMeasure,
+): string[] {
   if (measure(text) <= limit) return [text];
 
   /** split 位置が hashtag の word 中なら '#' 直前まで巻き戻す */
@@ -32,26 +39,33 @@ export function splitText(text: string, limit: number, measure: TextMeasure = (s
 
   function findFittingEnd(s: string, effectiveLimit: number): number {
     let end = 0;
-    let offset = 0;
+    let weight = 0;
     // Keep scanning after an over-limit prefix: completing a URL can reduce its
     // X weighted length to the fixed transformed URL length.
     for (const grapheme of new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(s)) {
-      offset = grapheme.index + grapheme.segment.length;
+      const offset = grapheme.index + grapheme.segment.length;
+      if (graphemeWeight) {
+        weight += graphemeWeight(grapheme.segment);
+        if (weight > effectiveLimit) break;
+        end = offset;
+        continue;
+      }
       if (measure(s.slice(0, offset)) <= effectiveLimit) end = offset;
     }
     return end;
   }
 
-  function doSplit(effectiveLimit: number): string[] {
+  function doSplit(estimatedTotal: number): string[] {
     const chunks: string[] = [];
     let remaining = text;
 
     while (remaining.length > 0) {
-      if (measure(remaining) <= effectiveLimit) {
+      const effectiveLimit = limit - measure(`(${chunks.length + 1}/${estimatedTotal}) `);
+      const fittingEnd = findFittingEnd(remaining, effectiveLimit);
+      if (fittingEnd === remaining.length) {
         chunks.push(remaining);
         break;
       }
-      const fittingEnd = findFittingEnd(remaining, effectiveLimit);
       if (fittingEnd <= 0) {
         throw new Error(`splitText: limit ${effectiveLimit} is too small for one grapheme`);
       }
@@ -64,19 +78,13 @@ export function splitText(text: string, limit: number, measure: TextMeasure = (s
     return chunks;
   }
 
-  // 1 回目: チャンク数を概算
-  const rough = doSplit(limit);
-  let n = rough.length;
-  let overhead = measure(`(${0 + 1}/${n}) `);
-
-  // 2 回目: 実際のオーバーヘッドを引いて再分割
-  let final = doSplit(limit - overhead);
-
-  // チャンク数が増えた場合もう 1 パス
-  if (final.length > n) {
-    n = final.length;
-    overhead = measure(`(${0 + 1}/${n}) `);
-    final = doSplit(limit - overhead);
+  // The numerator grows during splitting. Repeat only if the denominator
+  // gained a digit (including a second boundary such as 99 -> 100).
+  let estimate = 1;
+  let final = doSplit(estimate);
+  while (String(final.length).length > String(estimate).length) {
+    estimate = final.length;
+    final = doSplit(estimate);
   }
 
   const total = final.length;
