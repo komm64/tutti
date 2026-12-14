@@ -160,10 +160,13 @@ function fallbackOnRejectedSession(result: ApiPostResult): ApiPostResult | 'no-c
 
 async function readBlueskySessionFromOpenTab(): Promise<BlueskySession | null> {
   let tabs: Browser.tabs.Tab[];
-  let expectedUser: string | undefined;
+  let expectedUser: string;
   try {
+    // Without an account to compare against, no open tab can prove a match.
+    // Stay on the normal composer path without requesting session data.
+    expectedUser = normalizeHandle((await getLastSeenUsers()).bluesky ?? '');
+    if (!expectedUser) return null;
     tabs = await browser.tabs.query({});
-    expectedUser = (await getLastSeenUsers()).bluesky ?? undefined;
   } catch (e) {
     log.warn(`bluesky API session lookup skipped: ${e instanceof Error ? e.message : String(e)}`);
     return null;
@@ -177,7 +180,7 @@ async function readBlueskySessionFromOpenTab(): Promise<BlueskySession | null> {
         BlueskySessionResult | null | undefined;
       if (response?.type !== 'BLUESKY_SESSION_RESULT') continue;
       if (!response.accessJwt || !response.did || !response.handle) continue;
-      if (expectedUser && normalizeHandle(response.handle) !== normalizeHandle(expectedUser)) {
+      if (normalizeHandle(response.handle) !== expectedUser) {
         log.info('bluesky web session belongs to a different account; skipping');
         continue;
       }
