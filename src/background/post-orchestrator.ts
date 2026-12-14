@@ -122,6 +122,23 @@ export function createNextPostOrchestrator(options: PostOrchestratorOptions) {
 
     let previousPostUrl: string | undefined;
     let mediaPostUrl: string | undefined;
+    // Retrying a platform resends the entire draft, not just the failed chunk.
+    // Preserve the last receipt so a partial thread cannot become retryable
+    // merely because its continuation failed before reaching submit.
+    function chunkFailure(result: PostResultMessage): PostResultMessage {
+      if (!autoPost || !previousPostUrl) return result;
+      return {
+        ...result,
+        success: false,
+        confirmed: false,
+        uncertain: true,
+        userAction: 'check-post-before-retry',
+        url: result.url ?? previousPostUrl,
+        ...(mediaPostUrl ? { mediaUrl: mediaPostUrl } : {}),
+        flow: { ...result.flow, mode: 'post', submitReached: true },
+      };
+    }
+
     let allConfirmed = true;
     let finalChunkFlow: PostResultMessage['flow'];
     // Issues the posting page itself reported, such as a caption the network
@@ -164,7 +181,7 @@ export function createNextPostOrchestrator(options: PostOrchestratorOptions) {
           postOptions,
         );
         if (!result.success) {
-          return {
+          return chunkFailure({
             ...result,
             error: chunks.length > 1
               ? t(
@@ -174,7 +191,7 @@ export function createNextPostOrchestrator(options: PostOrchestratorOptions) {
                   result.error ?? t('runtimePostUncertain'),
                 )
               : result.error,
-          };
+          });
         }
         if (result.url) previousPostUrl = result.url;
         if (index === 0 && chunkImages?.length && result.url) {
@@ -186,7 +203,7 @@ export function createNextPostOrchestrator(options: PostOrchestratorOptions) {
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         const flow = error instanceof PostFlowError ? error.flow : undefined;
-        return {
+        return chunkFailure({
           type: 'POST_RESULT',
           platform,
           success: false,
@@ -200,7 +217,7 @@ export function createNextPostOrchestrator(options: PostOrchestratorOptions) {
           error: chunks.length > 1
             ? t('runtimeChunkFailed', index + 1, chunks.length, message)
             : message,
-        };
+        });
       }
     }
 
