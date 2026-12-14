@@ -29,6 +29,7 @@ const POST_REQUEST_INTENTS = new Set<PostRequestIntent>(['new', 'retry', 'histor
 const SUBMISSION_GUARD_DECISIONS = new Set(['allow', 'blocked', 'indeterminate']);
 const SUBMISSION_GUARD_REASONS = new Set([
   'in-flight',
+  'recent-new-success',
   'recent-success',
   'recent-uncertain',
   'fingerprint-unavailable',
@@ -88,7 +89,7 @@ const MESSAGE_VALIDATORS = {
     (isString(value.domSnapshot) || value.domSnapshot === null),
   LOG_APPEND: (value) => isLogEntry(value.entry),
   LOG_EXPORT_REQUEST: () => true,
-  GET_BG_STATE: () => true,
+  GET_BG_STATE: (value) => optional(value, 'requestId', isString),
   CLEAR_POSTING_STATE: () => true,
   POSTING_MEDIA_FOCUS: (value) =>
     value.phase === 'acquire' || value.phase === 'release',

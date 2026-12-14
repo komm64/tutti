@@ -96,7 +96,7 @@ export async function pollPostRequestResult(
 
   while (now() <= deadline) {
     try {
-      const state = await sendMessage({ type: 'GET_BG_STATE' }) as {
+      const state = await sendMessage({ type: 'GET_BG_STATE', requestId }) as {
         postingState?: {
           requestId?: string;
           results?: PostResultMessage[];

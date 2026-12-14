@@ -332,6 +332,7 @@
   },
   "retryDedupSkippedHint": { "message": "すでに投稿が完了している可能性が高いので再送を skip しました (直近 10 分の履歴に同一内容の成功 entry あり)。" },
   "newDuplicateSkippedHint": { "message": "1 分以内に同一内容の投稿が完了しているため、重複の可能性がある投稿を停止しました。SNS 側を確認してから再投稿してください。" },
+  "runtimePostingBusy": { "message": "別の投稿またはプレビューを処理中です。完了してからもう一度お試しください。" },
   "runtimeSubmissionAlreadyInFlight": { "message": "同じ内容の投稿がこの SNS ですでに進行中です。完了してから再実行してください。" },
   "runtimeSubmissionGuardIndeterminate": { "message": "この投稿が重複になるか安全に判定できませんでした。履歴と SNS 側を確認してから再実行してください。" },
   "reportDeduped": {
