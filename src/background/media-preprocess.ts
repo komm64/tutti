@@ -107,6 +107,7 @@ export async function maybeResizeImagesForPlatform(
           name: img.name.replace(/\.[^.]+$/, '.jpg'),
           type: 'image/jpeg',
           data: resized,
+          alt: img.alt,
         });
       }
     } catch (e) {
@@ -183,6 +184,7 @@ export async function maybeCompressVideoForBudget(
     const newImages = images.slice();
     newImages[videoIdx] = {
       name: video.name,
+      alt: video.alt,
       type: 'video/mp4',
       durationS: video.durationS,
       videoCodec: 'avc',
@@ -219,6 +221,7 @@ export async function letterboxImagesForInstagram(
           name: img.name.replace(/\.[^.]+$/, '.jpg'),
           type: out.type,
           data: out.data,
+          alt: img.alt,
         };
       } catch (e) {
         log.warn(`IG letterbox 失敗、元画像で続行: ${e instanceof Error ? e.message : String(e)}`);
@@ -298,6 +301,7 @@ async function convertGif(
       durationS,
       videoCodec: 'avc',
       dataRef: out.outputRef,
+      alt: img.alt,
       bytes: out.outputBytes,
     };
   } catch (err) {

@@ -38,6 +38,7 @@ export async function packAttachmentForTransfer(att: ImageAttachment): Promise<I
   return {
     name: att.name,
     type: att.type,
+    alt: att.alt,
     durationS: att.durationS,
     ...(att.videoCodec ? { videoCodec: att.videoCodec } : {}),
     ...(att.videoCodecParameters ? { videoCodecParameters: att.videoCodecParameters } : {}),
@@ -57,6 +58,7 @@ export async function resolveAttachmentToBase64(att: ImageAttachment): Promise<I
   return {
     name: att.name,
     type: att.type,
+    alt: att.alt,
     durationS: att.durationS,
     ...(att.videoCodec ? { videoCodec: att.videoCodec } : {}),
     ...(att.videoCodecParameters ? { videoCodecParameters: att.videoCodecParameters } : {}),
@@ -112,6 +114,7 @@ export async function resolveAttachmentToBase64ViaMessage(
   return {
     name: att.name,
     type: att.type,
+    alt: att.alt,
     durationS: att.durationS,
     ...(att.videoCodec ? { videoCodec: att.videoCodec } : {}),
     ...(att.videoCodecParameters ? { videoCodecParameters: att.videoCodecParameters } : {}),
