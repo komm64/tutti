@@ -3,6 +3,7 @@
     PlatformId,
     PostResultMessage,
   } from '../../src/messages';
+  import { failedHistoryTargets } from '../../src/history/repost';
   import { getAdapter } from '../../src/adapters/registry';
   import { initLogLevelFromSettings } from '../../src/utils/logger';
   import {
@@ -484,16 +485,13 @@
    * 媒体は user 側で再添付が必要。
    */
   async function retryFromHistory(entry: FailureHistoryEntry): Promise<void> {
-    const failedIds = (Object.entries(entry.results) as [PlatformId, { success: boolean; uncertain?: boolean }][])
-      .filter(([, r]) => !r.success && !r.uncertain)
-      .map(([id]) => id);
+    if (posting) return;
+    const failedIds = failedHistoryTargets(entry.results);
     if (failedIds.length === 0) return;
-    // v0.5.9〜 v1 entry は text (full) を持つ。 v0 legacy は textPreview (80 char) のみ
     text = entry.text ?? entry.textPreview;
-    // 失敗 SNS をチェック状態に
-    for (const id of failedIds) {
-      selected[id] = true;
-    }
+    // Replace the selection: keeping unrelated destinations can duplicate a
+    // successful post when the user submits the restored draft.
+    selected = applyPresetSelection(selected, { id: 'history', name: '', platforms: failedIds });
     // user が media を再添付 or 本文を編集してから手動で post boutton 押す前提。
     // 自動 submit はしない (履歴から prefill するだけ)。
     // v0.5.9〜 履歴は常時表示なので 「panel を閉じる」 処理は不要

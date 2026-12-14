@@ -1,6 +1,8 @@
 <script lang="ts">
-  import type { PlatformId, PostRequestMessage, PostResultMessage } from '../../src/messages';
-  import { clearPostHistory, getPostHistory, removeHistoryEntry, type HistoryEntry } from '../../src/storage';
+  import type { ImageAttachment, PlatformId, PostRequestMessage } from '../../src/messages';
+  import { clearPostHistory, getPostHistory, getSettings, removeHistoryEntry, RESPONSIBLE_USE_ACK_VERSION, type HistoryEntry } from '../../src/storage';
+  import { failedHistoryTargets, needsHistoryReview, submitHistoryRepost } from '../../src/history/repost';
+  import { packAttachmentForTransfer, releaseAttachmentTransfers } from '../../src/utils/attachment';
   import { arrayBufferToBase64 } from '../../src/utils/base64';
   import { formatRelTime } from '../../src/utils/formatters';
   import { getMedia } from '../../src/utils/history-media';
@@ -114,41 +116,51 @@
    * POST_REQUEST を bg に送るだけで完結 (popup を経由しない)。
    */
   async function handleRepost(entry: HistoryEntry, mode: 'failed' | 'all'): Promise<void> {
-    const targets: PlatformId[] = mode === 'failed'
-      ? (Object.entries(entry.results) as [PlatformId, { success: boolean; uncertain?: boolean }][])
-        .filter(([, r]) => !r.success && !r.uncertain)
-        .map(([id]) => id)
-      : entry.platforms;
+    if (busy) return;
+    const targets: PlatformId[] = mode === 'failed' ? failedHistoryTargets(entry.results) : [...entry.platforms];
     if (targets.length === 0) return;
-    if (!confirm(t('historyRepostConfirm', `${targets.length}`))) return;
+    const media = mediaByEntry[entry.id] ?? [];
+    if (entry.hasMedia && (!media.length || media.length !== entry.mediaRefs?.length)) return;
     busy = true;
+    const images: ImageAttachment[] = [];
+    let dispatched = false;
     try {
-      const text = entry.text ?? entry.textPreview;
-      const images = await Promise.all((mediaByEntry[entry.id] ?? []).map(async (media) => ({
-        name: media.name,
-        type: media.type,
-        bytes: media.blob.size,
-        data: arrayBufferToBase64(await media.blob.arrayBuffer()),
-      })));
+      const settings = await getSettings();
+      const review = needsHistoryReview(entry, targets);
+      const autoPost = settings.autoPost && !review &&
+        settings.responsibleUseAcceptedVersion >= RESPONSIBLE_USE_ACK_VERSION;
+      const prompt = autoPost
+        ? t('historyRepostConfirm', targets.length)
+        : t('autoPostStateOff');
+      if (!confirm([prompt, targets.join(', '), review ? t('historyReviewRequired') : '']
+        .filter(Boolean).join('\n'))) return;
+
+      for (const item of media) {
+        images.push(await packAttachmentForTransfer({
+          name: item.name, type: item.type, data: arrayBufferToBase64(await item.blob.arrayBuffer()),
+        }));
+      }
       const req: PostRequestMessage = {
         type: 'POST_REQUEST',
         requestId: createPostRequestId(),
         intent: 'history-repost',
         sourceHistoryEntryId: entry.id,
-        text,
+        text: entry.text ?? entry.textPreview,
         platforms: targets,
+        autoPost,
         images: images.length > 0 ? images : undefined,
       };
-      const res = await chrome.runtime.sendMessage(req);
-      const results = (res as { results?: PostResultMessage[] }).results ?? [];
-      const fails = results.filter((r) => !r.success);
-      if (fails.length === 0) {
-        alert(t('historyRepostAllOk'));
-      } else {
-        alert(t('historyRepostFailed', fails.map((r) => r.platform).join(', ')));
-      }
+      const message = await submitHistoryRepost(req, async (payload) => {
+        const reply = await chrome.runtime.sendMessage(payload);
+        if (payload === req) dispatched = true;
+        return reply;
+      });
+      alert(message);
       await load();
+    } catch {
+      alert(t('progressUncertain'));
     } finally {
+      if (!dispatched) await releaseAttachmentTransfers(images).catch(() => {});
       busy = false;
     }
   }
@@ -211,7 +223,8 @@
           {@const successCount = Object.values(entry.results).filter((r) => r?.success).length}
           {@const totalCount = entry.platforms.length}
           {@const fullText = entry.text ?? entry.textPreview}
-          {@const canRepost = !entry.hasMedia || (mediaByEntry[entry.id] ?? []).length > 0}
+          {@const mediaCount = (mediaByEntry[entry.id] ?? []).length}
+          {@const canRepost = !entry.hasMedia || (mediaCount > 0 && mediaCount === entry.mediaRefs?.length)}
           <li class="bg-white border border-gray-200 rounded-lg p-4 shadow-sm">
             <div class="flex items-center gap-3 mb-2 text-xs text-gray-500">
               <span class="font-medium {hasFailures ? 'text-red-700' : hasUncertain ? 'text-amber-700' : 'text-green-700'}">
