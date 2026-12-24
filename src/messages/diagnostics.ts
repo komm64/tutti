@@ -54,6 +54,7 @@ export interface LogClearMessage {
 
 export interface GetBgStateMessage {
   type: 'GET_BG_STATE';
+  requestId?: string;
 }
 
 export type DiagnosticsMessage =

@@ -287,3 +287,62 @@ describe('background message router', () => {
     );
   });
 });
+
+describe('posting state ownership', () => {
+  const first = {
+    type: 'POST_REQUEST', requestId: 'a', intent: 'new', text: 'alpha', platforms: ['x'], autoPost: true,
+  } satisfies PostRequestMessage;
+  const second = {
+    ...first, requestId: 'b', text: 'beta', platforms: ['threads'], autoPost: false,
+  } satisfies PostRequestMessage;
+
+  it('keeps the active owner while its asynchronous reservation is pending', async () => {
+    let finish!: () => void;
+    const handlePostRequest = vi.fn(() => new Promise<PostResultMessage[]>((resolve) => {
+      finish = () => resolve([]);
+    }));
+    const options = createOptions({ handlePostRequest });
+    const router = createBackgroundMessageRouter(options);
+    const response = vi.fn();
+    router(first, {}, response);
+    router(second, {}, response);
+    expect(response).toHaveBeenLastCalledWith({ accepted: false, requestId: 'b', error: expect.any(String) });
+    router({ type: 'CLEAR_POSTING_STATE' }, {}, response);
+    expect(options.postingState.clearPostingState).not.toHaveBeenCalled();
+    expect(handlePostRequest).toHaveBeenCalledTimes(1);
+    finish();
+    await vi.waitFor(() => {
+      const next = vi.fn();
+      router(second, {}, next);
+      expect(next).toHaveBeenCalledWith({ accepted: true, requestId: 'b' });
+    });
+    finish();
+  });
+
+  it('keeps the completed result available when another request starts before the next poll', async () => {
+    const { createPostingStateManager } = await import('./posting-state');
+    const postingState = createPostingStateManager();
+    const handlePostRequest = vi.fn(async (message: PostRequestMessage) => {
+      postingState.start(message.requestId, message.platforms);
+      postingState.recordResult({
+        type: 'POST_RESULT', platform: message.platforms[0]!, success: true, url: 'https://example.test/post',
+      });
+      postingState.markDone();
+      return postingState.snapshot().postingState!.results;
+    });
+    const router = createBackgroundMessageRouter(createOptions({ handlePostRequest, postingState }));
+    const response = vi.fn();
+    router(first, {}, response);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    router(second, {}, response);
+    expect(response).toHaveBeenLastCalledWith({ accepted: true, requestId: 'b' });
+    router({ type: 'GET_BG_STATE', requestId: 'a' }, {}, response);
+    expect(response).toHaveBeenLastCalledWith(expect.objectContaining({
+      postingState: expect.objectContaining({ requestId: 'a', done: true }),
+    }));
+    router({ type: 'GET_BG_STATE' }, {}, response);
+    expect(response).toHaveBeenLastCalledWith(expect.objectContaining({
+      postingState: expect.objectContaining({ requestId: 'b' }),
+    }));
+  });
+});

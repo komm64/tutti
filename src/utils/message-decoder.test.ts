@@ -74,6 +74,11 @@ const currentMessageSamples: Message[] = [
   },
   { type: 'LOG_EXPORT_REQUEST' },
   { type: 'GET_BG_STATE' },
+  { type: 'GET_BG_STATE', requestId: 'scoped-poll' },
+  { type: 'PLATFORM_PROGRESS', result: {
+    ...postResult, success: false,
+    submissionGuard: { decision: 'blocked', reason: 'recent-new-success', requestId: 'scoped-poll' },
+  } },
   { type: 'CLEAR_POSTING_STATE' },
   { type: 'POSTING_MEDIA_FOCUS', phase: 'acquire' },
   { type: 'GET_BINARY_CHUNK', dataRef: 'data', offset: 0, length: 1 },

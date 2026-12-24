@@ -332,6 +332,7 @@
   },
   "retryDedupSkippedHint": { "message": "Likely already posted — skipped re-send (a successful entry for the same content was found in the last 10 minutes of history)." },
   "newDuplicateSkippedHint": { "message": "An identical post was completed less than one minute ago, so Tutti blocked a likely duplicate. Check the network before posting it again." },
+  "runtimePostingBusy": { "message": "Another post or preview is in progress. Wait for it to finish, then try again." },
   "runtimeSubmissionAlreadyInFlight": { "message": "An identical post to this network is already in progress. Wait for it to finish before trying again." },
   "runtimeSubmissionGuardIndeterminate": { "message": "Tutti could not safely determine whether this submission would duplicate a post. Check History and the social network before trying again." },
   "reportDeduped": {
