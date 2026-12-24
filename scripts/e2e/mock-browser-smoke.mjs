@@ -193,19 +193,7 @@ async function resetExtensionStorage(page) {
 async function runRuntimePreviewSmoke(page) {
   console.log('[mock-smoke] runtime preview smoke');
   const text = twoChunkText('runtime');
-  const response = await withTimeout(
-    page.evaluate((text) => chrome.runtime.sendMessage({
-      type: 'POST_REQUEST',
-      requestId: crypto.randomUUID(),
-      intent: 'new',
-      text,
-      platforms: ['x'],
-      autoPost: false,
-    }), text),
-    45_000,
-    'runtime POST_REQUEST timed out',
-  );
-
+  const response = await requestPreview(page, 'x', text);
   const result = response?.results?.[0];
   assert(result?.success === true, `runtime preview did not succeed: ${JSON.stringify(response)}`);
   assert(result.preview === true, `runtime preview result missing preview=true: ${JSON.stringify(result)}`);
@@ -277,19 +265,7 @@ async function runMastodonSimplePreviewSmoke(ctx, extensionPage) {
   console.log('[mock-smoke] Mastodon simple-flow preview smoke');
   const text = `tutti mock mastodon simple ${Date.now()}`;
   const page = await ensureMockMastodonComposePage(ctx, text);
-  const response = await withTimeout(
-    extensionPage.evaluate((text) => chrome.runtime.sendMessage({
-      type: 'POST_REQUEST',
-      requestId: crypto.randomUUID(),
-      intent: 'new',
-      text,
-      platforms: ['mastodon'],
-      autoPost: false,
-    }), text),
-    45_000,
-    'Mastodon simple-flow POST_REQUEST timed out',
-  );
-
+  const response = await requestPreview(extensionPage, 'mastodon', text);
   const result = response?.results?.[0];
   assertPreviewResult(result, 'mastodon');
   assert(
@@ -451,18 +427,39 @@ async function ensureMockXComposePage(ctx) {
   return page;
 }
 
-async function waitForBackgroundDone(page) {
+async function requestPreview(page, platform, text) {
+  const requestId = crypto.randomUUID();
+  const response = await withTimeout(
+    page.evaluate((message) => chrome.runtime.sendMessage(message), {
+      type: 'POST_REQUEST',
+      requestId,
+      intent: 'new',
+      text,
+      platforms: [platform],
+      autoPost: false,
+    }),
+    45_000,
+    `${platform} POST_REQUEST timed out`,
+  );
+  if (!response?.accepted) return response; // synchronous or rejected request
+  assert(response.requestId === requestId, `${platform} preview acknowledgement ID mismatch`);
+  const state = await waitForBackgroundDone(page, requestId);
+  return state.postingState;
+}
+
+async function waitForBackgroundDone(page, requestId) {
   const startedAt = Date.now();
   while (Date.now() - startedAt < 45_000) {
-    const state = await getBackgroundState(page);
-    if (state?.posting === false && state?.postingState?.done === true) return state;
+    const state = await getBackgroundState(page, requestId);
+    if (state?.posting === false && state?.postingState?.done === true &&
+        (!requestId || state.postingState.requestId === requestId)) return state;
     await sleep(250);
   }
   throw new Error(`background did not finish: ${JSON.stringify(await getBackgroundState(page))}`);
 }
 
-async function getBackgroundState(page) {
-  return await page.evaluate(() => chrome.runtime.sendMessage({ type: 'GET_BG_STATE' }));
+async function getBackgroundState(page, requestId) {
+  return await page.evaluate((id) => chrome.runtime.sendMessage({ type: 'GET_BG_STATE', requestId: id }), requestId);
 }
 
 async function getPostHistory(page) {
