@@ -119,6 +119,52 @@ describe('platform poster transport boundaries', () => {
     });
   });
 
+  it.each(['rejection', 'exception'])('marks a partial real thread uncertain on a later %s', async (failure) => {
+    vi.useFakeTimers();
+    try {
+      const url = 'https://social.example/@alice/123';
+      mocks.resolveAdapter.mockResolvedValue({ ...adapter(), charLimit: 15 });
+      mocks.tryApiPath.mockResolvedValueOnce({ success: true, postUrl: url });
+      if (failure === 'rejection') {
+        mocks.tryApiPath.mockResolvedValueOnce({ success: false, error: 'rejected' });
+      } else {
+        mocks.tryApiPath.mockRejectedValueOnce(new Error('disconnected'));
+      }
+      const pending = createPoster().postToPlatform(
+        'mastodon', 'a'.repeat(32), undefined, undefined, undefined, true, { transportPolicy: 'api-only' },
+      );
+      await vi.runAllTimersAsync();
+      const result = await pending;
+      expect(result).toMatchObject({
+        success: false, uncertain: true, confirmed: false, url,
+        userAction: 'check-post-before-retry',
+        flow: { mode: 'post', submitReached: true },
+      });
+      expect(mocks.tryApiPath).toHaveBeenCalledTimes(2);
+      expect(mocks.openOrFocusTab).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps a failed second preview safe to retry', async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.resolveAdapter.mockResolvedValue({ ...adapter(), charLimit: 15 });
+      mocks.sendPostMessageWhenReady
+        .mockResolvedValueOnce({ type: 'POST_RESULT', platform: 'mastodon', success: true })
+        .mockResolvedValue({ type: 'POST_RESULT', platform: 'mastodon', success: false });
+      const pending = createPoster().postToPlatform('mastodon', 'a'.repeat(32), undefined, undefined, undefined, false);
+      await vi.runAllTimersAsync();
+      const result = await pending;
+      expect(result).toMatchObject({ success: false, flow: { mode: 'preview', submitReached: false } });
+      expect(result.uncertain).toBeUndefined();
+      expect(mocks.tryApiPath).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('does not open a DOM compose path after a selected API transport fails', async () => {
     mocks.tryApiPath.mockResolvedValue({
       success: false,
