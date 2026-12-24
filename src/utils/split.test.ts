@@ -75,3 +75,13 @@ describe('splitText', () => {
     }
   });
 });
+
+describe('splitText numbering boundaries', () => {
+  it.each([230, 2000])('budgets for both numbers with %i uninterrupted characters', (size) => {
+    const text = 'a'.repeat(size);
+    const chunks = splitText(text, 25);
+    expect(chunks.length).toBeGreaterThanOrEqual(10);
+    expect(Math.max(...chunks.map((c) => c.length))).toBeLessThanOrEqual(25);
+    expect(chunks.map((c) => c.replace(/^\(\d+\/\d+\) /, '')).join('')).toBe(text);
+  });
+});
