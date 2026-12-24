@@ -511,6 +511,7 @@
   "historyRepostAll": { "message": "全部再投稿" },
   "historyDeleteConfirm": { "message": "この履歴 entry を削除しますか?" },
   "historyClearAllConfirm": { "message": "履歴をすべて削除しますか? 元に戻せません。" },
+  "historyReviewRequired": { "message": "履歴には抜粋や縮小画像しかない場合があります。公開範囲・閲覧注意・代替テキストは復元されません。投稿前に内容を確認して、元のメディアを添付し直してください。" },
   "historyRepostConfirm": {
     "message": "この本文を $N$ 件の SNS に再投稿しますか?",
     "placeholders": { "N": { "content": "$1" } }

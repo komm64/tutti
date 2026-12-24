@@ -511,6 +511,7 @@
   "historyRepostAll": { "message": "Repost all" },
   "historyDeleteConfirm": { "message": "Delete this history entry?" },
   "historyClearAllConfirm": { "message": "Clear all post history? This cannot be undone." },
+  "historyReviewRequired": { "message": "History may contain only a text excerpt or reduced media and does not restore audience settings, content warnings or alt text. Review the draft and reattach originals before posting." },
   "historyRepostConfirm": {
     "message": "Repost this text to $N$ network(s)?",
     "placeholders": { "N": { "content": "$1" } }
