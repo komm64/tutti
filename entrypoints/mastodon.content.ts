@@ -7,7 +7,11 @@ import {
   MASTODON_SELECTORS,
   mastodonAdapter,
 } from '../src/adapters/mastodon';
-import { executePostFlow } from '../src/utils/post-flow';
+import {
+  pollComposerSettlement,
+  runComposerEngine,
+  type ComposerDriver,
+} from '../src/utils/composer-engine';
 import { resolveSelectors } from '../src/utils/selector-overrides';
 import { bootstrapContentScript } from '../src/utils/content-script-bootstrap';
 import {
@@ -16,6 +20,7 @@ import {
 } from '../src/utils/post-capture-record';
 import { openReplyComposerIfOnPostPage } from '../src/utils/reply-compose';
 import { waitForCondition } from '../src/utils/dom';
+import { t } from '../src/utils/i18n';
 
 /**
  * GIF / 動画は upload API が 202 を返したあと server 側で変換処理が続く。処理中も
@@ -138,73 +143,78 @@ export default defineContentScript({
   }),
 });
 
+interface MastodonComposerContext {
+  sel: typeof MASTODON_SELECTORS;
+}
+
+function createMastodonComposerDriver(): ComposerDriver<MastodonComposerContext> {
+  return {
+    platform: 'mastodon',
+    prepare: async ({ text, dryRun }) => {
+      const sel = await resolveSelectors('mastodon', MASTODON_SELECTORS);
+      if (!dryRun) {
+        try {
+          localStorage.removeItem('tutti:mastodon-latest-post');
+          localStorage.setItem('tutti:mastodon-pending-text-hash', hashCaptureText(text));
+        } catch { /* ignore storage failures */ }
+      }
+
+      await openReplyComposerIfOnPostPage('mastodon', sel.textarea, {
+        timeoutMs: 20_000,
+      });
+      return { sel };
+    },
+    buildPostFlowOptions: ({ sel }, { text, images, dryRun }) => ({
+      // /share?text= の prefill は Mastodon Web の hydration 状態に左右される。
+      // Compose URL は入口として使いつつ、本文は DOM に明示注入して preview/submit
+      // の成功条件を安定させる。
+      prefillsViaUrl: false,
+      textareaSelector: sel.textarea,
+      postButtonSelector: sel.postButton,
+      postButtonTexts: ['Publish', 'Toot', 'Post', '投稿', 'トゥート'],
+      fileInputSelector: sel.fileInput,
+      // 画像に alt テキストが無いと出る "Add alt text?" ダイアログを自動承認
+      confirmDialogButtonTexts: ['Post anyway', '投稿する', 'そのまま投稿'],
+      text,
+      images,
+      dryRun,
+      composeInputTimeoutMs: 30000,
+      postButtonTimeoutMs: 30000,
+      beforeSubmit: images?.length ? waitForMastodonMediaProcessed : undefined,
+    }),
+    settle: async (_ctx, { text }) => {
+      const settlement = await pollComposerSettlement({
+        timeoutMs: 5000,
+        intervalMs: 250,
+        findReceipt: () => readCapturedMastodonPostUrl(text),
+        timeoutErrorMessage: t('runtimePostUncertain'),
+      });
+      if (settlement.status === 'confirmed') {
+        log.info(`mastodon: URL captured via status API response: ${settlement.url}`);
+        return settlement;
+      }
+      // URL がここで取れない場合は bg 側 capturePostUrl fallback が続けて試す。
+      return { status: 'settled' };
+    },
+  };
+}
+
 async function runPost(
   text: string,
   images?: ImageAttachment[],
   dryRun?: boolean,
 ): Promise<PostResultMessage> {
-  const sel = await resolveSelectors('mastodon', MASTODON_SELECTORS);
-  if (!dryRun) {
-    try {
-      localStorage.removeItem('tutti:mastodon-latest-post');
-      localStorage.setItem('tutti:mastodon-pending-text-hash', hashCaptureText(text));
-    } catch { /* ignore storage failures */ }
-  }
-
-  await openReplyComposerIfOnPostPage('mastodon', sel.textarea, {
-    timeoutMs: 20_000,
-  });
-
-  await executePostFlow({
-    // /share?text= の prefill は Mastodon Web の hydration 状態に左右される。
-    // Compose URL は入口として使いつつ、本文は DOM に明示注入して preview/submit
-    // の成功条件を安定させる。
-    prefillsViaUrl: false,
-    textareaSelector: sel.textarea,
-    postButtonSelector: sel.postButton,
-    postButtonTexts: ['Publish', 'Toot', 'Post', '投稿', 'トゥート'],
-    fileInputSelector: sel.fileInput,
-    // 画像に alt テキストが無いと出る "Add alt text?" ダイアログを自動承認
-    confirmDialogButtonTexts: ['Post anyway', '投稿する', 'そのまま投稿'],
-    text,
-    images,
-    dryRun,
-    composeInputTimeoutMs: 30000,
-    postButtonTimeoutMs: 30000,
-    beforeSubmit: images?.length ? waitForMastodonMediaProcessed : undefined,
-  });
-
-  let url: string | undefined;
-  if (!dryRun) {
-    const captured = await waitForCapturedMastodonPost(text);
-    if (captured?.url) {
-      url = captured.url;
-      log.info(`mastodon: URL captured via status API response: ${url}`);
-    }
-  }
-
-  // URL がここで取れない場合は bg 側 capturePostUrl fallback が続けて試す。
-  return {
-    type: 'POST_RESULT',
-    platform: 'mastodon',
-    success: true,
-    confirmed: true,
-    url,
-  };
+  return await runComposerEngine(createMastodonComposerDriver(), { text, images, dryRun });
 }
 
-async function waitForCapturedMastodonPost(text: string) {
-  const deadline = Date.now() + 5000;
-  while (Date.now() < deadline) {
-    try {
-      const captured = readFreshCapturedPost(
-        localStorage.getItem('tutti:mastodon-latest-post'),
-        text,
-        120_000,
-      );
-      if (captured?.url) return captured;
-    } catch { /* ignore storage failures */ }
-    await new Promise((resolve) => setTimeout(resolve, 250));
+function readCapturedMastodonPostUrl(text: string): string | undefined {
+  try {
+    return readFreshCapturedPost(
+      localStorage.getItem('tutti:mastodon-latest-post'),
+      text,
+      120_000,
+    )?.url;
+  } catch {
+    return undefined;
   }
-  return undefined;
 }
