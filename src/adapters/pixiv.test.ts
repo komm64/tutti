@@ -1,5 +1,24 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { buildPixivTitle, extractPixivTags, stripHashtagsForPixivCaption } from './pixiv';
+import { findElementBySelectorList } from '../page-world/element-commands';
+import {
+  PIXIV_SELECTORS,
+  buildPixivTitle,
+  extractPixivTags,
+  stripHashtagsForPixivCaption,
+} from './pixiv';
+
+describe('PIXIV_SELECTORS.tagInput', () => {
+  it.each(['Tags', 'タグ', '标签'])('finds the tag field when its placeholder is "%s"', (placeholder) => {
+    const root = document.createElement('div');
+    root.innerHTML = `
+      <input type="text" placeholder="search">
+      <input type="text" name="title">
+      <input type="text" name="other" maxlength="30">
+      <input type="text" id="tags" maxlength="30" placeholder="${placeholder}">`;
+    expect(findElementBySelectorList(PIXIV_SELECTORS.tagInput, { root })?.el.id).toBe('tags');
+  });
+});
 
 describe('buildPixivTitle', () => {
   it('1 行目を 40 char で切る', () => {
