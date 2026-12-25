@@ -1,0 +1,50 @@
+<!doctype html>
+<!-- Behaviour of MkPostForm on misskey.io 2026.7.0-io.4a: files are staged on
+     drop, uploaded after submit, and the form disappears once the note exists. -->
+<html>
+<head><meta charset="utf-8"><title>Mock Misskey Share</title></head>
+<body>
+<nav><button class="_button" id="nav-note"><span>ノート</span></button></nav>
+<main id="page">
+  <div id="form">
+    <header><button class="_button" data-testid="post-form-submit"><span>ノート</span></button></header>
+    <div><textarea data-testid="post-form-text"></textarea></div>
+    <div id="items"></div>
+  </div>
+</main>
+<script>
+  const state = window.__tuttiMockMisskeyState = { files: [], uploads: 0, submitClicks: 0, navClicks: 0, notes: 0 };
+  localStorage.setItem('account', JSON.stringify({ id: 'mockuser01', token: 'mock', username: 'mockuser' }));
+  const form = document.getElementById('form');
+  const editor = form.querySelector('textarea');
+  const submit = form.querySelector('button');
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  editor.value = new URLSearchParams(location.search).get('text') ?? '';
+  document.getElementById('nav-note').onclick = () => { state.navClicks += 1; };
+  form.addEventListener('dragover', (event) => event.preventDefault());
+  form.addEventListener('drop', (event) => {
+    event.preventDefault();
+    for (const file of event.dataTransfer.files) {
+      state.files.push(file.type);
+      const row = document.createElement('div');
+      row.innerHTML = '<div><span>clip</span></div><div><span></span><span>1KB</span></div>';
+      row.querySelector('div + div > span').textContent = file.type;
+      document.getElementById('items').append(row);
+    }
+  });
+  submit.onclick = async () => {
+    state.submitClicks += 1;
+    submit.disabled = true;
+    for (const _file of state.files) {
+      await wait(2500);
+      await fetch('/api/drive/files/create', { method: 'POST' });
+      state.uploads += 1;
+    }
+    editor.disabled = true;
+    await fetch('/api/notes/create', { method: 'POST', body: JSON.stringify({ text: editor.value }) });
+    state.notes += 1;
+    document.getElementById('page').innerHTML = '<button>閉じる</button><button>Misskeyへ</button>';
+  };
+</script>
+</body>
+</html>

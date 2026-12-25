@@ -42,6 +42,7 @@ scripts/e2e/fixtures/*
 !scripts/e2e/fixtures/tiny-vp8.webm.b64
 !scripts/e2e/fixtures/mock-mastodon-compose.html
 !scripts/e2e/fixtures/mock-instagram-wizard.html
+!scripts/e2e/fixtures/mock-misskey-share.html
 
 # Local scratch / brainstorm notes
 tmp/
