@@ -11,6 +11,11 @@ import {
   stripHashtagsForPixivCaption,
   pixivAdapter,
 } from '../src/adapters/pixiv';
+import {
+  runComposerEngine,
+  type ComposerDriver,
+  type ComposerRunInput,
+} from '../src/utils/composer-engine';
 import { executeMultiStepFlow, type Step } from '../src/utils/step-runner';
 import { injectImages, injectTagList, injectTextIntoElement } from '../src/utils/image';
 import {
@@ -108,24 +113,65 @@ export default defineContentScript({
   }),
 });
 
+interface PixivComposerContext {
+  sel: typeof PIXIV_SELECTORS;
+  title: string;
+  tags: string[];
+  caption: string;
+  images: ImageAttachment[];
+}
+
+function createPixivComposerDriver(): ComposerDriver<PixivComposerContext> {
+  return {
+    platform: 'pixiv',
+    prepare: async ({ text, images, dryRun }) => {
+      log.info(`Pixiv runPost: dryRun=${dryRun} images=${images?.length ?? 0} textLen=${text.length}`);
+      if (!images || images.length === 0) {
+        throw new Error(t('runtimePixivImageRequired'));
+      }
+
+      const sel = await resolveSelectors('pixiv', PIXIV_SELECTORS);
+      return {
+        sel,
+        title: buildPixivTitle(text),
+        tags: extractPixivTags(text),
+        // hashtag は tags フィールドに入れたので caption からは除く (Pixiv は caption 内
+        // `#word` を auto-link しないので、両方に出すと末尾が「#a #b #c」だけになって
+        // 意味がない)
+        caption: stripHashtagsForPixivCaption(text),
+        images,
+      };
+    },
+    customCompose: composePixivPost,
+    settle: async () => {
+      // Pixiv が /artworks/<id> に redirect するのを待つ (= 「本当の完了」)。
+      // v0.5.7: redirect 検知失敗時に throw しない (実投稿は landing しているケースあり)
+      const url = await waitForPostUrl([
+        /^https:\/\/(?:www\.)?pixiv\.net\/[a-z]+\/artworks\/\d+/,
+        /^https:\/\/(?:www\.)?pixiv\.net\/artworks\/\d+/,
+      ], 30000, 250, [
+        // 現行 Pixiv は作品詳細ではなく self profile に戻る場合がある。
+        // この時点で background の rendered-profile URL 回収へ渡せるので、
+        // 作品詳細 URL を 30 秒待ち続けない。
+        /^https:\/\/(?:www\.)?pixiv\.net\/(?:[a-z]+\/)?users\/\d+/,
+      ]);
+      return url ? { status: 'confirmed', url } : { status: 'settled' };
+    },
+  };
+}
+
 async function runPost(
   text: string,
   images?: ImageAttachment[],
   dryRun?: boolean,
 ): Promise<PostResultMessage> {
-  log.info(`Pixiv runPost: dryRun=${dryRun} images=${images?.length ?? 0} textLen=${text.length}`);
-  if (!images || images.length === 0) {
-    throw new Error(t('runtimePixivImageRequired'));
-  }
+  return await runComposerEngine(createPixivComposerDriver(), { text, images, dryRun });
+}
 
-  const sel = await resolveSelectors('pixiv', PIXIV_SELECTORS);
-  const title = buildPixivTitle(text);
-  const tags = extractPixivTags(text);
-  // hashtag は tags フィールドに入れたので caption からは除く (Pixiv は caption 内
-  // `#word` を auto-link しないので、両方に出すと末尾が「#a #b #c」だけになって
-  // 意味がない)
-  const caption = stripHashtagsForPixivCaption(text);
-
+async function composePixivPost(
+  { sel, title, tags, caption, images }: PixivComposerContext,
+  { dryRun }: ComposerRunInput,
+): Promise<void> {
   // Pixiv は単一ページ form なので advance なしの sequential step で表現する。
   // 1) 画像注入 / 2) title / 3) caption / 4) tags → finalize で Post
   const tagSteps: Step[] = tags.length > 0
@@ -335,30 +381,6 @@ async function runPost(
     },
     dryRun,
   });
-
-  // dryRun でなければ Pixiv が /artworks/<id> に redirect
-  // するのを待つ (= 「本当の完了」)。timeout なら error 扱い。
-  let url: string | undefined;
-  if (!dryRun) {
-    // v0.5.7: redirect 検知失敗時に throw しない (実投稿は landing しているケースあり)
-    const captured = await waitForPostUrl([
-      /^https:\/\/(?:www\.)?pixiv\.net\/[a-z]+\/artworks\/\d+/,
-      /^https:\/\/(?:www\.)?pixiv\.net\/artworks\/\d+/,
-    ], 30000, 250, [
-      // 現行 Pixiv は作品詳細ではなく self profile に戻る場合がある。
-      // この時点で background の rendered-profile URL 回収へ渡せるので、
-      // 作品詳細 URL を 30 秒待ち続けない。
-      /^https:\/\/(?:www\.)?pixiv\.net\/(?:[a-z]+\/)?users\/\d+/,
-    ]);
-    if (captured) url = captured;
-  }
-
-  return {
-    type: 'POST_RESULT',
-    platform: 'pixiv',
-    success: true,
-    url,
-  };
 }
 
 async function waitForCheckedControl(
