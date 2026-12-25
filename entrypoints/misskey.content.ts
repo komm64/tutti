@@ -4,8 +4,12 @@ import type {
   PostResultMessage,
 } from '../src/messages';
 import { MISSKEY_SELECTORS, misskeyAdapter } from '../src/adapters/misskey';
-import { sleep, waitForCondition } from '../src/utils/dom';
-import { executePostFlow } from '../src/utils/post-flow';
+import {
+  pollComposerSettlement,
+  runComposerEngine,
+  type ComposerDriver,
+} from '../src/utils/composer-engine';
+import { waitForCondition } from '../src/utils/dom';
 import { clickElementInMainWorld } from '../src/utils/image';
 import { resolveSelectors } from '../src/utils/selector-overrides';
 import { bootstrapContentScript } from '../src/utils/content-script-bootstrap';
@@ -13,6 +17,16 @@ import { getPostSubmissionStartedAt } from '../src/utils/post-submission-state';
 import { isMisskeyComposePresent, isMisskeySignInRequiredPage } from '../src/utils/misskey-page-state';
 import { t } from '../src/utils/i18n';
 import { fetchMisskeyRecentNoteUrl } from '../src/utils/misskey-recent-note-url';
+import {
+  createMisskeySubmitMonitor,
+  findMisskeyPostForm,
+  hasMisskeyAttachments,
+  type MisskeyComposerSelectors,
+} from '../src/utils/misskey-composer';
+import { hashCaptureText, readFreshCapturedPost } from '../src/utils/post-capture-record';
+
+const LATEST_POST_KEY = 'tutti:misskey-latest-post';
+const POST_BUTTON_TEXTS = ['投稿', 'ノート', 'Note', 'Post', 'Submit'];
 
 function detectMisskeyUser(): string | null {
   type Strategy = { name: string; fn: () => string | null };
@@ -92,45 +106,79 @@ async function runPost(
     return buildMisskeySignInRequiredResult(dryRun);
   }
 
-  await executePostFlow({
-    prefillsViaUrl: misskeyAdapter.prefillsViaUrl,
-    textareaSelector: sel.textarea,
-    postButtonSelector: sel.postButton,
-    postButtonTexts: ['投稿', 'ノート', 'Note', 'Post', 'Submit'],
-    dropTargetSelector: sel.dropTarget,
+  return await runComposerEngine(createMisskeyComposerDriver(sel), {
     text,
     images,
     dryRun,
-    clickPostButton: () => clickElementInMainWorld(
-      'button, [role="button"]',
-      ['投稿', 'ノート', 'Note', 'Post', 'Submit'],
-      { pacing: false },
-    ),
   });
-  if (!dryRun) {
-    const closed = await waitForCondition<boolean>(
-      () => isMisskeyDraftOpen(text) ? null : true,
-      { timeoutMs: 30_000, intervalMs: 500 },
-    );
-    if (!closed && isMisskeyDraftOpen(text)) {
-      await clickElementInMainWorld('button, [role="button"]', ['投稿', 'ノート', 'Note', 'Post', 'Submit']);
-    }
-  }
+}
 
-  // v0.5.8〜 DOM 経路でも post URL を取得する。 Misskey は localStorage の
-  // account に id と i (access token) を持つので、そこから /api/users/notes で
-  // my account の latest を引く。
-  let url: string | undefined;
-  if (!dryRun) {
-    url = await fetchMisskeyRecentNoteUrl(text, getPostSubmissionStartedAt());
-  }
-
+function createMisskeyComposerDriver(
+  sel: MisskeyComposerSelectors & { dropTarget: string },
+): ComposerDriver<MisskeyComposerSelectors> {
   return {
-    type: 'POST_RESULT',
     platform: 'misskey',
-    success: true,
-    url,
+    prepare: async ({ text, dryRun }) => {
+      if (!dryRun) {
+        try {
+          localStorage.removeItem(LATEST_POST_KEY);
+          localStorage.setItem('tutti:misskey-pending-text-hash', hashCaptureText(text));
+        } catch { /* ignore storage failures */ }
+      }
+      return sel;
+    },
+    buildPostFlowOptions: (_ctx, { text, images, dryRun }) => ({
+      prefillsViaUrl: misskeyAdapter.prefillsViaUrl,
+      textareaSelector: sel.textarea,
+      postButtonSelector: sel.postButton,
+      postButtonTexts: POST_BUTTON_TEXTS,
+      dropTargetSelector: sel.dropTarget,
+      // Misskey uploads after submit, so no upload can be observed here.
+      // mediaProof below checks that the form holds the files instead.
+      requireVideoAccepted: false,
+      text,
+      images,
+      dryRun,
+      clickPostButton: () => (
+        document.querySelector(sel.postButton)
+          ? clickElementInMainWorld(sel.postButton, undefined, { pacing: false })
+          : clickElementInMainWorld('button, [role="button"]', POST_BUTTON_TEXTS, { pacing: false })
+      ),
+    }),
+    mediaProof: (_ctx, { images = [] }) => ({
+      timeoutMs: hasVideo(images) ? 120_000 : 30_000,
+      hasPreview: () => {
+        const form = findMisskeyPostForm(sel);
+        return !!form && hasMisskeyAttachments(form, images.map(({ type }) => type));
+      },
+      missingErrorMessage: t('runtimeImageAttachFailed'),
+    }),
+    settle: async (_ctx, { text, images = [] }) => {
+      const monitor = createMisskeySubmitMonitor(sel);
+      const settlement = await pollComposerSettlement({
+        timeoutMs: hasVideo(images) ? 5 * 60_000 : images.length > 0 ? 60_000 : 30_000,
+        findReceipt: () => readCapturedNoteUrl(text),
+        isSettled: () => location.pathname !== '/share' || monitor.isSettled(),
+        findRejection: () => monitor.isUploadAborted() ? t('runtimeImageAttachFailed') : null,
+        timeoutErrorMessage: t('runtimePostUncertain'),
+      });
+      if (settlement.status !== 'settled') return settlement;
+      const url = await fetchMisskeyRecentNoteUrl(text, getPostSubmissionStartedAt());
+      return url ? { status: 'confirmed', url } : settlement;
+    },
   };
+}
+
+function hasVideo(images: readonly ImageAttachment[]): boolean {
+  return images.some(({ type }) => type.startsWith('video/'));
+}
+
+function readCapturedNoteUrl(text: string): string | undefined {
+  try {
+    return readFreshCapturedPost(localStorage.getItem(LATEST_POST_KEY), text, 120_000)?.url;
+  } catch {
+    return undefined;
+  }
 }
 
 function buildMisskeySignInRequiredResult(dryRun?: boolean): PostResultMessage {
@@ -146,13 +194,4 @@ function buildMisskeySignInRequiredResult(dryRun?: boolean): PostResultMessage {
     },
     error: `${t('failureReasonLogin')} (Misskey)`,
   };
-}
-
-function isMisskeyDraftOpen(text: string): boolean {
-  if (location.pathname !== '/share') return false;
-  const textareas = Array.from(document.querySelectorAll<HTMLTextAreaElement>('textarea'));
-  if (text.trim()) {
-    return textareas.some((textarea) => textarea.value.includes(text));
-  }
-  return textareas.length > 0;
 }

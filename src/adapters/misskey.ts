@@ -33,15 +33,15 @@ export const misskeyAdapter: PlatformAdapter = {
 };
 
 export const MISSKEY_SELECTORS = {
-  /** post button: data-cy か _buttonPrimary class */
-  postButton: '[data-cy-post-form-submit], button._button._buttonPrimary[type="submit"]',
-  /** textarea: data-cy で同定 */
-  textarea: '[data-cy-post-form-text], textarea.text, textarea',
+  /** post button: data-testid (現行)、data-cy / _buttonPrimary class (旧版) */
+  postButton: '[data-testid="post-form-submit"], [data-cy-post-form-submit], button._button._buttonPrimary[type="submit"]',
+  /** textarea: data-testid (現行)、data-cy (旧版) で同定 */
+  textarea: '[data-testid="post-form-text"], [data-cy-post-form-text], textarea.text, textarea',
   /**
    * 画像添付の drop target。Misskey は file input が DOM に存在せず、
    * 添付ボタンから直接 OS picker が開く。textarea に drop を dispatch すると
-   * Vue が反応してアップロード開始する(2026-04-30 検証、Misskey 自身も
-   * 内部で `browser-image-resizer` を呼んで画像処理することを log で確認)。
+   * Vue が反応して添付される。現行版は添付時にはアップロードせず、投稿ボタンを
+   * 押した後にまとめて送る (tutti-issues#148)。
    */
-  dropTarget: '[data-cy-post-form-text], textarea.text, textarea, ._gaps_._w_700',
+  dropTarget: '[data-testid="post-form-text"], [data-cy-post-form-text], textarea.text, textarea, ._gaps_._w_700',
 } as const;
