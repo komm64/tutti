@@ -37,7 +37,12 @@ import { t } from '../src/utils/i18n';
 import { markPostSubmissionStarted } from '../src/utils/post-submission-state';
 import { waitForWebActionPacing } from '../src/utils/web-action-pacing';
 import { resolveXOwnHandle } from '../src/adapters/x-user';
+import { createXRejectionMonitor } from '../src/adapters/x-post-rejection';
 
+// Text and image posts share a two-minute budget with the background URL lookup
+// that follows a miss here, so the wait must leave room for it (tutti-issues#147).
+const X_POST_URL_TIMEOUT_MS = 30000;
+const X_VIDEO_POST_URL_TIMEOUT_MS = 60000;
 const X_THREAD_TEXTAREA_TIMEOUT_MS = 15000;
 const X_THREAD_COMPOSE_READY_TIMEOUT_MS = 30000;
 const X_THREAD_POST_BUTTON_TIMEOUT_MS = 10000;
@@ -162,11 +167,31 @@ async function runPost(
     if (!cleanHandle) {
       throw new Error(t('runtimeXOwnHandleMissing'));
     }
-    const captured = await captureNewXPostUrl(cleanHandle, beforeIds, 60000, submittedAt);
-    if (!captured) {
+    const hasVideo = images?.some((image) => image.type.startsWith('video/')) === true;
+    const outcome = await captureNewXPostUrl(
+      cleanHandle,
+      beforeIds,
+      hasVideo ? X_VIDEO_POST_URL_TIMEOUT_MS : X_POST_URL_TIMEOUT_MS,
+      submittedAt,
+    );
+    if (outcome?.rejection) {
+      return {
+        type: 'POST_RESULT',
+        platform: 'x',
+        success: false,
+        flow: {
+          mode: 'post',
+          submitReached: true,
+          lastCompletedStep: 'click-submit',
+          failedStep: 'confirm-post',
+        },
+        error: `X: ${outcome.rejection}`,
+      };
+    }
+    if (!outcome?.url) {
       throw new Error(t('runtimeXPostUrlTimeout'));
     }
-    url = captured;
+    url = outcome.url;
   }
 
   return {
@@ -1262,19 +1287,24 @@ async function captureNewXPostUrl(
   before: Set<string>,
   timeoutMs: number,
   minCapturedAt?: number,
-): Promise<string | null> {
+): Promise<{ url?: string; rejection?: string } | null> {
+  const findRejection = createXRejectionMonitor(() => (
+    getXThreadTextareas().some((textarea) => readXEditableText(textarea).trim() !== '')
+  ));
   const deadline = Date.now() + timeoutMs;
   const re = new RegExp(`/${handle}/status/(\\d+)`);
   while (Date.now() < deadline) {
     const captured = await getLatestXPostUrlInMainWorld(handle, minCapturedAt);
-    if (captured) return captured;
+    if (captured) return { url: captured };
     const links = Array.from(document.querySelectorAll<HTMLAnchorElement>(`a[href*="/${handle}/status/"]`));
     for (const link of links) {
       const m = link.getAttribute('href')?.match(re);
       if (m && m[1] && !before.has(m[1]) && isXStatusLinkAfter(link, minCapturedAt)) {
-        return `https://x.com/${handle}/status/${m[1]}`;
+        return { url: `https://x.com/${handle}/status/${m[1]}` };
       }
     }
+    const rejection = findRejection();
+    if (rejection) return { rejection };
     await sleep(500);
   }
   return null;
