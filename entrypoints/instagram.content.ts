@@ -16,7 +16,10 @@ import {
 import { resolveSelectors } from '../src/utils/selector-overrides';
 import { bootstrapContentScript } from '../src/utils/content-script-bootstrap';
 import { t } from '../src/utils/i18n';
-import { findInstagramCreateTrigger as findCreateTrigger } from '../src/utils/instagram-create-trigger';
+import {
+  findInstagramCreateTrigger as findCreateTrigger,
+  INSTAGRAM_POST_LABELS,
+} from '../src/utils/instagram-create-trigger';
 import { readFreshCapturedPost } from '../src/utils/post-capture-record';
 import {
   markPostStepCompleted,
@@ -32,7 +35,7 @@ const SIDEBAR_READY_TIMEOUT_MS = 20_000;
  * (tutti-issues#111: アラビア語 UI で Create / Next / Share が見つからなかった)。
  */
 const IG_LABELS = {
-  postMenuItem: ['Post', '投稿', 'Publicación', 'Publication', 'منشور'],
+  postMenuItem: INSTAGRAM_POST_LABELS,
   next: ['Next', '次へ', 'التالي'],
   acknowledge: [
     'OK', 'Continue', 'Confirm', 'Got it', 'Got It', 'Done',

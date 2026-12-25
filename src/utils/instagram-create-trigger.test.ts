@@ -23,6 +23,24 @@ describe('findInstagramCreateTrigger', () => {
     expect(findInstagramCreateTrigger(root)?.id).toBe('create');
   });
 
+  const flatSidebar = '<div role="group">'
+    + '<span><div><a id="post" role="link" href="#"><svg aria-label="Post"></svg><span>Post</span></a></div></span>'
+    + '<span><div><a id="live" role="link" href="#"><svg aria-label="Live video"></svg></a></div></span></div>';
+
+  it('uses the Post item when the sidebar has no Create control', () => {
+    expect(findInstagramCreateTrigger(sidebar(flatSidebar))?.id).toBe('post');
+  });
+
+  it('prefers Create over Post', () => {
+    const root = sidebar(flatSidebar + '<a id="create" href="#"><svg aria-label="New post"></svg></a>');
+    expect(findInstagramCreateTrigger(root)?.id).toBe('create');
+  });
+
+  it('ignores a profile tab labelled Post', () => {
+    const root = sidebar('<a role="tab" href="#"><svg aria-label="投稿"></svg></a>');
+    expect(findInstagramCreateTrigger(root)).toBeNull();
+  });
+
   it('ignores similar items', () => {
     expect(findInstagramCreateTrigger(sidebar('<button aria-label="Create story"></button>'))).toBeNull();
   });
