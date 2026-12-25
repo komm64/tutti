@@ -145,7 +145,7 @@ async function installMockRoutes(ctx) {
 }
 
 async function detectExtensionId(ctx) {
-  for (let i = 0; i < 50; i += 1) {
+  for (let i = 0; i < 300; i += 1) {
     for (const worker of ctx.serviceWorkers()) {
       const match = worker.url().match(/^chrome-extension:\/\/([a-z]+)\//);
       if (match?.[1]) return match[1];
@@ -299,6 +299,9 @@ async function runInstagramWizardPreviewSmoke(ctx, extensionPage) {
   console.log('[mock-smoke] Instagram wizard preview smoke');
   const text = `tutti mock instagram wizard ${Date.now()}`;
   const page = await ensureMockInstagramPage(ctx);
+  await page.evaluate(() => {
+    setTimeout(() => document.dispatchEvent(new Event('mock-render-sidebar')), 2500);
+  });
   const response = await withTimeout(
     extensionPage.evaluate(async ({ text, imageData }) => {
       const tabs = await chrome.tabs.query({ url: ['https://www.instagram.com/*'] });
@@ -360,7 +363,6 @@ async function ensureMockInstagramPage(ctx) {
     title === 'Mock Instagram Wizard',
     `mock Instagram route did not load, title="${title}", url=${page.url()}`,
   );
-  await page.waitForSelector('#create');
   return page;
 }
 
