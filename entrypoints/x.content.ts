@@ -8,6 +8,10 @@ import {
   X_VIDEO_MEDIA_READY_TIMEOUT_MS,
   xAdapter,
 } from '../src/adapters/x';
+import {
+  runComposerEngine,
+  type ComposerDriver,
+} from '../src/utils/composer-engine';
 import { resolvePostButtonTimeoutMs } from '../src/utils/post-flow';
 import { resolveSelectors } from '../src/utils/selector-overrides';
 import { bootstrapContentScript } from '../src/utils/content-script-bootstrap';
@@ -119,6 +123,65 @@ export default defineContentScript({
   }),
 });
 
+interface XComposerContext {
+  sel: typeof X_SELECTORS;
+  handle?: string;
+  /** Own status ids visible before composing; anything else is the new post. */
+  beforeIds: Set<string>;
+  /** Set by customCompose when the post button is clicked. */
+  submittedAt?: number;
+}
+
+function createXComposerDriver(textChunks?: string[]): ComposerDriver<XComposerContext> {
+  return {
+    platform: 'x',
+    prepare: async ({ expectedUser }) => {
+      const sel = await resolveSelectors('x', X_SELECTORS);
+
+      // post 前に own user の既存 status link を記録 (post 後の new status を識別する用)
+      const handle = resolveXOwnHandle(detectXUser(), expectedUser);
+      const beforeIds = new Set<string>();
+      if (handle) {
+        for (const link of document.querySelectorAll<HTMLAnchorElement>(`a[href*="/${handle}/status/"]`)) {
+          const m = link.getAttribute('href')?.match(new RegExp(`/${handle}/status/(\\d+)`));
+          if (m && m[1]) beforeIds.add(m[1]);
+        }
+      }
+      return { sel, handle, beforeIds };
+    },
+    customCompose: async (ctx, { text, images, dryRun }) => {
+      // v0.4.94: textChunks > 1 のとき X の inline thread compose UI ("+" Add post
+      // button) を使って 1 つの compose に全 chunks を並べる。
+      // preview mode は post button を click せずに highlight、 user が確認後に押す。
+      ctx.submittedAt = textChunks && textChunks.length > 1
+        ? await executeXInlineThread(ctx.sel, textChunks, images, dryRun)
+        : await executeXSinglePost(text, images, dryRun);
+    },
+    // post URL を capture (= 本当の完了)。 reply chain の連結
+    // 元として background が tweet_id を抽出するために必要。
+    settle: async (ctx, { images, expectedUser }) => {
+      const handle = ctx.handle ?? resolveXOwnHandle(detectXUser(), expectedUser);
+      if (!handle) {
+        return { status: 'uncertain', error: t('runtimeXOwnHandleMissing') };
+      }
+      const hasVideo = images?.some((image) => image.type.startsWith('video/')) === true;
+      const outcome = await captureNewXPostUrl(
+        handle,
+        ctx.beforeIds,
+        hasVideo ? X_VIDEO_POST_URL_TIMEOUT_MS : X_POST_URL_TIMEOUT_MS,
+        ctx.submittedAt,
+      );
+      if (outcome?.rejection) {
+        return { status: 'rejected', error: `X: ${outcome.rejection}` };
+      }
+      if (!outcome?.url) {
+        return { status: 'uncertain', error: t('runtimeXPostUrlTimeout') };
+      }
+      return { status: 'confirmed', url: outcome.url };
+    },
+  };
+}
+
 async function runPost(
   text: string,
   images?: ImageAttachment[],
@@ -126,80 +189,12 @@ async function runPost(
   textChunks?: string[],
   expectedUser?: string,
 ): Promise<PostResultMessage> {
-  const sel = await resolveSelectors('x', X_SELECTORS);
-
-  // post 前に own user の既存 status link を記録 (post 後の new status を識別する用)
-  const handle = detectXUser();
-  let cleanHandle = resolveXOwnHandle(handle, expectedUser);
-  const beforeIds = new Set<string>();
-  if (cleanHandle) {
-    for (const link of document.querySelectorAll<HTMLAnchorElement>(`a[href*="/${cleanHandle}/status/"]`)) {
-      const m = link.getAttribute('href')?.match(new RegExp(`/${cleanHandle}/status/(\\d+)`));
-      if (m && m[1]) beforeIds.add(m[1]);
-    }
-  }
-
-  // v0.4.94: textChunks > 1 のとき X の inline thread compose UI ("+" Add post
-  // button) を使って 1 つの compose に全 chunks を並べる。
-  // preview mode は post button を click せずに highlight、 user が確認後に押す。
-  let submittedAt: number | undefined;
-  if (textChunks && textChunks.length > 1) {
-    submittedAt = await executeXInlineThread(
-      sel,
-      textChunks,
-      images,
-      dryRun,
-    );
-  } else {
-    submittedAt = await executeXSinglePost(
-      text,
-      images,
-      dryRun,
-    );
-  }
-
-  // dryRun でなければ post URL を capture (= 本当の完了)。 reply chain の連結
-  // 元として background が tweet_id を抽出するために必要。
-  let url: string | undefined;
-  if (!dryRun) {
-    const detectedAfterSubmit = detectXUser();
-    cleanHandle ??= resolveXOwnHandle(detectedAfterSubmit, expectedUser);
-    if (!cleanHandle) {
-      throw new Error(t('runtimeXOwnHandleMissing'));
-    }
-    const hasVideo = images?.some((image) => image.type.startsWith('video/')) === true;
-    const outcome = await captureNewXPostUrl(
-      cleanHandle,
-      beforeIds,
-      hasVideo ? X_VIDEO_POST_URL_TIMEOUT_MS : X_POST_URL_TIMEOUT_MS,
-      submittedAt,
-    );
-    if (outcome?.rejection) {
-      return {
-        type: 'POST_RESULT',
-        platform: 'x',
-        success: false,
-        flow: {
-          mode: 'post',
-          submitReached: true,
-          lastCompletedStep: 'click-submit',
-          failedStep: 'confirm-post',
-        },
-        error: `X: ${outcome.rejection}`,
-      };
-    }
-    if (!outcome?.url) {
-      throw new Error(t('runtimeXPostUrlTimeout'));
-    }
-    url = outcome.url;
-  }
-
-  return {
-    type: 'POST_RESULT',
-    platform: 'x',
-    success: true,
-    url,
-  };
+  return await runComposerEngine(createXComposerDriver(textChunks), {
+    text,
+    images,
+    dryRun,
+    expectedUser,
+  });
 }
 
 async function executeXSinglePost(
