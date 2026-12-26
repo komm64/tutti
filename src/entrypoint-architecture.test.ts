@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, relative, resolve, sep } from 'node:path';
 import { assertArchitectureGuard } from '../tests/architecture-guard';
+import { adapters } from './adapters/registry';
 
 type EntrypointCategory = 'background' | 'content' | 'offscreen' | 'ui';
 
@@ -37,6 +38,9 @@ const ALLOWED_SRC_IMPORTS: Record<EntrypointCategory, readonly string[]> = {
     'src/utils/',
   ],
 };
+
+/** Calls executePostFlow from its customCompose, so ComposerEngine still owns the run. */
+const POST_FLOW_IN_CUSTOM_COMPOSE: readonly string[] = ['bluesky'];
 
 describe('entrypoint architecture guard', () => {
   it('keeps src imports inside each entrypoint category boundary', () => {
@@ -134,6 +138,29 @@ describe('entrypoint architecture guard', () => {
     expect(entrypoint).toContain('mode: decodeInjectRequestMode(data.mode)');
     expect(entrypoint).not.toMatch(/\b(?:req|data)\.mode\s*===/);
     expect(dispatch).toContain('[Mode in InjectRequestMode]');
+  });
+
+  it('runs every platform posting script through ComposerEngine', () => {
+    const violations: string[] = [];
+    for (const platform of Object.keys(adapters)) {
+      const path = `entrypoints/${platform}.content.ts`;
+      const source = readFileSync(path, 'utf8');
+      if (!/\brunComposerEngine\(/.test(source)) {
+        violations.push(`${path}: does not call runComposerEngine()`);
+      }
+      const callsPostFlow = /\bexecutePostFlow\(/.test(source);
+      const exempt = POST_FLOW_IN_CUSTOM_COMPOSE.includes(platform);
+      if (callsPostFlow && !exempt) {
+        violations.push(`${path}: calls executePostFlow() directly`);
+      }
+      if (!callsPostFlow && exempt) {
+        violations.push(`${path}: no longer needs its executePostFlow() exemption`);
+      }
+    }
+    assertArchitectureGuard({
+      guard: 'platform-posting-composer-engine',
+      violations,
+    });
   });
 
   it('keeps platform content clicks behind web-action pacing', () => {
