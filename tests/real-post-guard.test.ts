@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { globSync, readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -142,8 +142,9 @@ describe('every script that touches a live SNS', () => {
     'scripts/gen-store-screenshots.mjs',
     'scripts/verify-i18n-ui.mjs',
   ];
-  const live = globSync('scripts/**/*.mjs')
-    .map((path) => path.replaceAll('\\', '/'))
+  const live = readdirSync('scripts', { recursive: true, encoding: 'utf8' })
+    .filter((path) => path.endsWith('.mjs'))
+    .map((path) => `scripts/${path.replaceAll('\\', '/')}`)
     .filter((path) => {
       const source = readFileSync(path, 'utf8');
       return !OFFLINE.includes(path) && TOUCHES_BROWSER.test(source) && NAMES_SNS.test(source);
