@@ -16,6 +16,10 @@ import {
 import { resolveSelectors } from '../src/utils/selector-overrides';
 import { bootstrapContentScript } from '../src/utils/content-script-bootstrap';
 import { t } from '../src/utils/i18n';
+import {
+  findInstagramCreateTrigger as findCreateTrigger,
+  INSTAGRAM_POST_LABELS,
+} from '../src/utils/instagram-create-trigger';
 import { readFreshCapturedPost } from '../src/utils/post-capture-record';
 import {
   markPostStepCompleted,
@@ -25,14 +29,13 @@ import {
 
 /** Reels finish uploading after the composer closes; see runPost. */
 const REEL_CONFIGURE_TIMEOUT_MS = 180_000;
+const SIDEBAR_READY_TIMEOUT_MS = 20_000;
 /**
  * IG の UI 文言はアカウント / ブラウザの言語で変わる。言語を足すときはここだけ編集する
  * (tutti-issues#111: アラビア語 UI で Create / Next / Share が見つからなかった)。
  */
 const IG_LABELS = {
-  createIcon: ['New post', '新規投稿', 'Crear', 'Nuevo', 'Создать', '새 게시물', 'منشور جديد'],
-  createButton: ['New post', '新規投稿', 'Create', 'إنشاء'],
-  postMenuItem: ['Post', '投稿', 'Publicación', 'Publication', 'منشور'],
+  postMenuItem: INSTAGRAM_POST_LABELS,
   next: ['Next', '次へ', 'التالي'],
   acknowledge: [
     'OK', 'Continue', 'Confirm', 'Got it', 'Got It', 'Done',
@@ -115,8 +118,14 @@ async function runPost(
     throw new Error(t('runtimeInstagramMediaRequired'));
   }
 
-  const postingUser = dryRun ? null : detectInstagramUser();
   const sel = await resolveSelectors('instagram', INSTAGRAM_SELECTORS);
+  // The page reports ready before React renders the sidebar (tutti-issues#148).
+  // Everything below, including the username lookup, reads that sidebar.
+  await waitForCondition<Element>(
+    () => document.querySelector(sel.fileInput) ?? findCreateTrigger(),
+    { timeoutMs: SIDEBAR_READY_TIMEOUT_MS, intervalMs: 200 },
+  );
+  const postingUser = dryRun ? null : detectInstagramUser();
   try {
     localStorage.removeItem('tutti:ig-latest-post');
   } catch { /* ignore storage failures */ }
@@ -583,28 +592,6 @@ function checkForIgErrorDialog(): void {
       }
     }
   }
-}
-
-/**
- * sidebar の "Create" trigger を多段戦略で探す。
- * IG sidebar はテキストラベル無しの SVG アイコンで構成されるため、aria-label
- * からの逆引きが最も堅い。複数 locale 対応 + 旧 layout fallback も用意。
- */
-function findCreateTrigger(): HTMLElement | null {
-  // 戦略 1: SVG の aria-label から (最も堅い。Locale 違いに強い)
-  const ariaLabels = IG_LABELS.createIcon;
-  for (const label of ariaLabels) {
-    const svg = document.querySelector<SVGElement>(`svg[aria-label="${label}"]`);
-    const parent = svg?.closest('a, button, [role="link"], [role="button"]') as HTMLElement | null;
-    if (parent) return parent;
-  }
-  // 戦略 2: aria-label 完全一致 (regex でない、broad match 回避)
-  const exactAria = IG_LABELS.createButton;
-  for (const aria of exactAria) {
-    const el = document.querySelector<HTMLElement>(`a[aria-label="${aria}"], button[aria-label="${aria}"], [role="link"][aria-label="${aria}"], [role="button"][aria-label="${aria}"]`);
-    if (el) return el;
-  }
-  return null;
 }
 
 /**
