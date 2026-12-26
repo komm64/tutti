@@ -198,5 +198,8 @@
   "userActionRequiredNotifyTitle": { "message": "Tutti memerlukan tindakan Anda" },
   "userActionRequiredCaptcha": { "message": "Selesaikan CAPTCHA di tab $PLATFORM$. Posting akan dilanjutkan secara otomatis.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "Selesaikan konfirmasi di tab $PLATFORM$. Posting akan dilanjutkan secara otomatis.", "placeholders": { "PLATFORM": { "content": "$1" } } },
-  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky: konfirmasi tidak diselesaikan dalam 5 menit" }
+  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky: konfirmasi tidak diselesaikan dalam 5 menit" },
+  "failureReasonAccountRestricted": { "message": "Akun ini mungkin dikunci atau ditangguhkan" },
+  "failureGuidanceAccountRestricted": { "message": "Buka $PLATFORM$ di browser dan periksa status akun. Tutti berhenti dan tidak akan mencoba lagi secara otomatis.", "placeholders": { "PLATFORM": { "content": "$1" } } },
+  "responsibleUseDialogPageOperation": { "message": "Tutti mengoperasikan halaman situs untuk Anda. Beberapa layanan dapat membatasi atau menangguhkan akun yang menggunakan alat semacam ini. Gunakan berdasarkan pertimbangan Anda sendiri." }
 }

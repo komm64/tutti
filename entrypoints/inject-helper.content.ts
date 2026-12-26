@@ -23,7 +23,7 @@ import {
   type NetworkObserverDiagnostic,
   type NetworkObserverTag,
 } from '../src/page-world/network-observer';
-import { extractMediaUploadFailure } from '../src/page-world/media-upload-result';
+import { extractMediaUploadFailure, isRateLimitedUpload } from '../src/page-world/media-upload-result';
 import {
   createPagePostCaptureRules,
   type PostCapturePendingState,
@@ -148,6 +148,7 @@ interface UploadTracker {
   failureCount: number;
   lastFailureAt: number;
   lastError?: string;
+  lastRateLimitAt?: number;
 }
 
 declare global {
@@ -345,7 +346,7 @@ export default defineContentScript({
         ),
         capture: (payload) => {
           const failure = extractMediaUploadFailure(payload);
-          if (failure) recordUploadFailure(failure);
+          if (failure) recordUploadFailure(failure, isRateLimitedUpload(payload));
         },
       };
       const rules = [
@@ -390,7 +391,10 @@ export default defineContentScript({
                 ? Number(e.responseStatus)
                 : 0;
               if (responseStatus >= 400) {
-                recordUploadFailure(`Media upload failed (HTTP ${responseStatus}).`);
+                recordUploadFailure(
+                  `Media upload failed (HTTP ${responseStatus}).`,
+                  responseStatus === 429,
+                );
                 continue;
               }
               tracker.successCount++;
@@ -404,7 +408,7 @@ export default defineContentScript({
       }
     }
 
-    function recordUploadFailure(message: string): void {
+    function recordUploadFailure(message: string, rateLimited: boolean): void {
       const tracker = window.__tuttiUpload ?? {
         successCount: 0,
         lastSuccessAt: 0,
@@ -414,6 +418,7 @@ export default defineContentScript({
       tracker.failureCount += 1;
       tracker.lastFailureAt = Date.now();
       tracker.lastError = message.slice(0, 300);
+      if (rateLimited) tracker.lastRateLimitAt = Date.now();
       window.__tuttiUpload = tracker;
     }
 
@@ -464,11 +469,16 @@ export default defineContentScript({
         const newFailure = tracker.failureCount - startFailureCount;
         const elapsed = Date.now() - start;
         if (newFailure > 0) {
+          // The body and the HTTP status are observed separately and in either
+          // order. Wait for both so a 429 is not lost behind the body's text.
+          await sleep(300);
+          const error = tracker.lastError ?? 'Media upload failed.';
+          const rateLimited = (tracker.lastRateLimitAt ?? 0) >= start;
           return {
             uploadCount: newSuccess,
             timedOut: false,
             acceptedByPreview: false,
-            error: tracker.lastError ?? 'Media upload failed.',
+            error: rateLimited && !error.includes('(HTTP 429)') ? `${error} (HTTP 429)` : error,
           };
         }
         const rejection = options.getMediaRejectionMessage?.();

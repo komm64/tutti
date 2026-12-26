@@ -412,7 +412,7 @@ async function acceptResponsibleUseIfShown(page) {
     await accept.first().click();
     await page.waitForFunction(() => {
       const settings = chrome.storage.sync.get('settings');
-      return settings.then((stored) => (stored.settings?.responsibleUseAcceptedVersion ?? 0) >= 1);
+      return settings.then((stored) => (stored.settings?.responsibleUseAcceptedVersion ?? 0) >= 2);
     });
   }
 }

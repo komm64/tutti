@@ -40,6 +40,7 @@
     <div class="p-4 space-y-3 text-sm text-gray-700 leading-relaxed">
       <ul class="list-disc pl-5 space-y-2">
         <li>{t('responsibleUseDialogPlatformRules')}</li>
+        <li>{t('responsibleUseDialogPageOperation')}</li>
         <li>{t('responsibleUseDialogAutomationRisk')}</li>
         <li>{t('responsibleUseDialogNoWarranty')}</li>
         <li>{t('responsibleUseDialogUnaffiliated')}</li>

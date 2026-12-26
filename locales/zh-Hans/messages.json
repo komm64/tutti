@@ -264,5 +264,8 @@
   "userActionRequiredNotifyTitle": { "message": "Tutti 需要你的操作" },
   "userActionRequiredCaptcha": { "message": "请在 $PLATFORM$ 标签页中完成 CAPTCHA。完成后将自动继续发布。", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "请在 $PLATFORM$ 标签页中完成确认。完成后将自动继续发布。", "placeholders": { "PLATFORM": { "content": "$1" } } },
-  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky：未在 5 分钟内完成确认" }
+  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky：未在 5 分钟内完成确认" },
+  "failureReasonAccountRestricted": { "message": "此账号可能已被锁定或停用" },
+  "failureGuidanceAccountRestricted": { "message": "请在浏览器中打开 $PLATFORM$ 并检查账号状态。Tutti 已停止，不会自动重试。", "placeholders": { "PLATFORM": { "content": "$1" } } },
+  "responsibleUseDialogPageOperation": { "message": "Tutti 会代您操作网站页面。某些服务可能会限制或停用使用此类工具的账号。请自行判断是否使用。" }
 }

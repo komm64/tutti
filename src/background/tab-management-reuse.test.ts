@@ -155,4 +155,33 @@ describe('openOrFocusTab reuseExistingTab option', () => {
     expect(updateWindow).toHaveBeenCalledWith(7, { focused: true });
     expect(updateTab).toHaveBeenCalledWith(3, { active: true });
   });
+
+  it('does not reload a slow tab that was sent to a login page', async () => {
+    vi.useFakeTimers();
+    try {
+      const loading = { id: 4, url: 'https://social.example/login', status: 'loading' };
+      const reload = vi.fn();
+      vi.stubGlobal('browser', {
+        ...(globalThis as { browser?: object }).browser,
+        tabs: {
+          create: vi.fn(async () => loading),
+          get: vi.fn(async () => loading),
+          reload,
+          onUpdated: { addListener: vi.fn(), removeListener: vi.fn() },
+        },
+        scripting: { executeScript: vi.fn(async () => [{ result: false }]) },
+      });
+
+      const pending = openOrFocusTab('https://social.example/compose', () => true, false, {
+        reuseExistingTab: false,
+        loadRetries: 2,
+      });
+      await vi.runAllTimersAsync();
+
+      expect(await pending).toEqual({ tab: loading, wasCreated: true });
+      expect(reload).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

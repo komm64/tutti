@@ -198,5 +198,8 @@
   "userActionRequiredNotifyTitle": { "message": "A Tutti beavatkozást kér" },
   "userActionRequiredCaptcha": { "message": "Végezze el a CAPTCHA-t a(z) $PLATFORM$ lapon. A közzététel automatikusan folytatódik.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "Végezze el a megerősítést a(z) $PLATFORM$ lapon. A közzététel automatikusan folytatódik.", "placeholders": { "PLATFORM": { "content": "$1" } } },
-  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky: a megerősítés nem fejeződött be 5 percen belül" }
+  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky: a megerősítés nem fejeződött be 5 percen belül" },
+  "failureReasonAccountRestricted": { "message": "Lehet, hogy ez a fiók zárolva vagy felfüggesztve van" },
+  "failureGuidanceAccountRestricted": { "message": "Nyissa meg a(z) $PLATFORM$ oldalát a böngészőben, és ellenőrizze a fiók állapotát. A Tutti leállt, és nem próbálkozik újra automatikusan.", "placeholders": { "PLATFORM": { "content": "$1" } } },
+  "responsibleUseDialogPageOperation": { "message": "A Tutti Ön helyett kezeli a webhely oldalát. Egyes szolgáltatások korlátozhatják vagy felfüggeszthetik az ilyen eszközöket használó fiókokat. Használja saját belátása szerint." }
 }
