@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // Probe Tumblr's Image-block multi-step flow.
 // Hypothesis: focus editor → block-type chooser appears → click Image →
 // an image block mounts with its own input/dropzone. Find that.

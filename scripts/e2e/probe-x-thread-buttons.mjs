@@ -1,4 +1,7 @@
 import { chromium } from 'playwright';
+import { guardLivePreview } from './real-post-guard.mjs';
+
+await guardLivePreview(['x'], 'probe-x-thread-buttons');
 
 const ctx = await chromium.launchPersistentContext(
   process.env.E2E_USER_DATA_DIR ?? 'C:/Users/komm64/.tutti-e2e-chrome',

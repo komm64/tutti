@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // Probe DeviantArt's upload flow.
 // Pre-req: launch-test-brave.cmd で Brave 起動 + DeviantArt にログイン済み。
 import puppeteer from 'puppeteer-core';

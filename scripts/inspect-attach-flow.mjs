@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // For each lazy-input SNS, click the attach button and observe DOM changes.
 // We want to know: does clicking the attach button (a) open OS picker only,
 // or (b) mount a file input we can write to?

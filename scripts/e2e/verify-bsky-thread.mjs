@@ -1,3 +1,4 @@
+import './live-open-gate.mjs';
 import puppeteer from 'puppeteer-core';
 import { connectPuppeteerCdp, disconnectCdp } from './cdp-harness.mjs';
 

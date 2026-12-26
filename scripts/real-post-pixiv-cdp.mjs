@@ -12,6 +12,9 @@ import {
   RawCdpClient,
   resolveExtensionId,
 } from './e2e/cdp-harness.mjs';
+import { guardRealPostRequest } from './e2e/real-post-guard.mjs';
+
+await guardRealPostRequest(['pixiv'], 'real-post-pixiv-cdp');
 
 const LOG = 'scripts/realpost-pixiv-cdp.log';
 writeFileSync(LOG, `=== ${new Date().toISOString()} ===\n`);

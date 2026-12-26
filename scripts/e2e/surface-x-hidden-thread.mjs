@@ -7,6 +7,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { connectPuppeteerCdp, resolveExtensionId, withTimeout } from './cdp-harness.mjs';
+import { assertLiveRunApproved, guardLivePreview } from './real-post-guard.mjs';
 import { createXThreePartDraft, matchesPreviewThread } from './surface-posting-matrix-contract.mjs';
 
 const { values } = parseArgs({ options: {
@@ -19,6 +20,7 @@ if (!Number.isInteger(repeat) || repeat < 1 || repeat > 5) throw new Error('--re
 if (!['navigation', 'ready'].includes(values['hide-at'])) throw new Error('--hide-at must be navigation or ready');
 if (!values['summary-json']) throw new Error('--summary-json must point to this task\'s scratch directory');
 const output = resolve(values['summary-json']);
+await assertLiveRunApproved('preview', { x: repeat });
 const browser = await connectPuppeteerCdp({ timeoutMs: 15_000 });
 browser.on('targetcreated', async target => {
   const page = await target.page().catch(() => null);
@@ -47,6 +49,7 @@ try {
   }
 
   for (let iteration = 1; iteration <= repeat; iteration++) {
+    await guardLivePreview(['x'], `surface-x-hidden-thread#${iteration}`);
     const requestId = crypto.randomUUID();
     const draft = createXThreePartDraft(`hidden-${Date.now()}`);
     const before = await popup.evaluate(async () => JSON.stringify((await chrome.storage.local.get('postHistory')).postHistory ?? []));

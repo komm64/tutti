@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // Tumblr probe v3: click "Add photo" + drop on .components-drop-zone.
 import puppeteer from 'puppeteer-core';
 import { readFileSync } from 'fs';

@@ -15,6 +15,9 @@ import {
   loadE2eFixture,
   resolveExtensionId,
 } from './cdp-harness.mjs';
+import { guardLivePreview } from './real-post-guard.mjs';
+
+await guardLivePreview([(process.env.PLATFORM || 'tumblr').trim()], 'verify-tags-all');
 
 const PLATFORM = (process.env.PLATFORM || 'tumblr').trim();
 const TEST_TEXT = 'Tutti verify #cats #photography #beautiful #goldenhour\n\nLook at this scene!';

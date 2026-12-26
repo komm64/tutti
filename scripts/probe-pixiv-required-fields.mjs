@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // Pixiv form の 4 つの "Required" ラベルそれぞれの親要素を辿って、何が必須なのかを取る
 import { WebSocket } from 'ws';
 

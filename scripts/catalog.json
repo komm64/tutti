@@ -485,6 +485,11 @@
       "entryCommand": "node scripts/e2e/inspect-x-now.mjs"
     },
     {
+      "path": "scripts/e2e/live-open-gate.mjs",
+      "class": "supported-cli",
+      "usage": "First import of every script that opens live SNS pages; refuses without a recorded owner approval."
+    },
+    {
       "path": "scripts/e2e/misskey-preview-cleanup.mjs",
       "class": "supported-cli",
       "usage": "Shared Misskey preview-upload cleanup used by the Surface posting release gate."
@@ -625,7 +630,7 @@
     {
       "path": "scripts/e2e/real-post-guard.mjs",
       "class": "supported-cli",
-      "usage": "Shared per-SNS real-post rate guard (daily cap + minimum interval) used by every E2E script that sends real posts."
+      "usage": "Shared gate that refuses any live SNS post, preview or page visit without a recorded owner approval; also caps runs and stops accounts."
     },
     {
       "path": "scripts/e2e/reload-extension.mjs",
@@ -1524,6 +1529,11 @@
       "class": "supported-cli",
       "usage": "Invoked by npm run zip.",
       "entryCommand": "npm run zip"
+    },
+    {
+      "path": "tests/fixtures/block-network.mjs",
+      "class": "supported-cli",
+      "usage": "Preload for the refusal test: fails on any connection or child process."
     }
   ]
 }

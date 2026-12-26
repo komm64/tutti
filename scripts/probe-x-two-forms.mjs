@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // X has 2 file inputs visible at /intent/post: the intent modal compose AND
 // the homepage's "what's happening" compose. Find which is which and how to
 // target only the intent modal.

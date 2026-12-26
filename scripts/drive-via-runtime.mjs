@@ -1,6 +1,9 @@
 // Bypass popup. Use any tab to send chrome.runtime.sendMessage to the extension's background.
 import puppeteer from 'puppeteer-core';
 import { writeFileSync } from 'fs';
+import { guardRealPostRequest } from './e2e/real-post-guard.mjs';
+
+await guardRealPostRequest(['tumblr'], 'drive-via-runtime');
 
 const EXT_ID = 'dophemlpjldcejjdjefpjbgngodopkfe';
 const browser = await puppeteer.connect({ browserURL: 'http://localhost:9222' });

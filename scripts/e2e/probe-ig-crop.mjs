@@ -1,3 +1,4 @@
+import './live-open-gate.mjs';
 /**
  * Surface 実機で IG Crop dialog の "Select crop" を click したときに出る
  * aspect ratio popover の DOM 構造を採取する probe。

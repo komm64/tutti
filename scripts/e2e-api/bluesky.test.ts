@@ -12,9 +12,11 @@
 
 import { describe, it, expect } from 'vitest';
 import { postViaApi } from '../../src/api/bluesky';
+import { guardRealPostRequest } from '../e2e/real-post-guard.mjs';
 import { envSkipIf, testText } from './_lib';
 
 const SKIP = envSkipIf('E2E_BLUESKY_IDENTIFIER', 'E2E_BLUESKY_PASSWORD');
+if (!SKIP) await guardRealPostRequest(['bluesky'], 'e2e-api');
 const DEFAULT_PDS = 'https://bsky.social';
 
 async function deleteBlueskyPost(

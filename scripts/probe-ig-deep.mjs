@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // IG modal を file inject してから wizard を最後まで追う probe。
 import puppeteer from 'puppeteer-core';
 import { writeFileSync, appendFileSync, readFileSync } from 'fs';

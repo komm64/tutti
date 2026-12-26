@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // 重い Brave 状態を整える: pixiv/da/ig/extensions 以外のタブを閉じる
 import puppeteer from 'puppeteer-core';
 const b = await puppeteer.connect({ browserURL: 'http://localhost:9222', protocolTimeout: 120000 });

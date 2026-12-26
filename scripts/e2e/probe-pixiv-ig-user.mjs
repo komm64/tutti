@@ -1,3 +1,4 @@
+import './live-open-gate.mjs';
 /**
  * Pixiv / Instagram の logged-in user 検出が常に null になる問題の DOM 調査。
  * 各 page で:

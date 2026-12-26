@@ -1,3 +1,4 @@
+import './live-open-gate.mjs';
 import puppeteer from 'puppeteer-core';
 const browser = await puppeteer.connect({ browserURL: 'http://localhost:9222', defaultViewport: null, protocolTimeout: 30000 });
 const p = (await browser.pages()).find((page) => /x\.com/.test(page.url()));

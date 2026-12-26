@@ -1,3 +1,4 @@
+import './live-open-gate.mjs';
 /**
  * studio.youtube.com で ytcp-account-info の中身を probe。 channel name が
  * どこに入ってるか調べる。

@@ -1,6 +1,9 @@
 // Drive each SNS via popup with dry-run, capture per-SNS result.
 import puppeteer from 'puppeteer-core';
 import { writeFileSync } from 'fs';
+import { guardRealPostRequest } from './e2e/real-post-guard.mjs';
+
+await guardRealPostRequest(['x', 'bluesky', 'threads', 'mastodon', 'misskey', 'tumblr'], 'drive-all-sns');
 
 const EXT_ID = 'dophemlpjldcejjdjefpjbgngodopkfe';
 const browser = await puppeteer.connect({ browserURL: 'http://localhost:9222' });

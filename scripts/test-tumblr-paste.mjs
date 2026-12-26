@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // Try simulating clipboard paste of an image into Tumblr's editor.
 import puppeteer from 'puppeteer-core';
 import { connectPuppeteerCdp, disconnectCdp } from './e2e/cdp-harness.mjs';

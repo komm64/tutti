@@ -1,3 +1,4 @@
+import './live-open-gate.mjs';
 /**
  * Surface 上 test 垢 (ren.fujimoto.89) を Professional account に切替
  * (v0.4.60 の popover variant 検証用、終わったら Personal に戻すこと)。
