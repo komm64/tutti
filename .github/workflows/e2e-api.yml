@@ -12,10 +12,9 @@ name: E2E API smoke
 #   E2E_MASTODON_INSTANCE   / E2E_MASTODON_TOKEN
 #   E2E_MISSKEY_INSTANCE    / E2E_MISSKEY_TOKEN
 
+# 定期実行はしない。実アカウントの自動操作は owner の承認記録が必要で、無ければ
+# real-post-guard.mjs が拒否する (docs/project-ground-rules.md)。
 on:
-  schedule:
-    # 毎日 18:00 UTC = 03:00 JST (日本の活動時間外で投稿時間が分散しないよう)
-    - cron: '0 18 * * *'
   workflow_dispatch:
 
 jobs:

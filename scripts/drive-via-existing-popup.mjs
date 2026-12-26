@@ -1,5 +1,8 @@
 import puppeteer from 'puppeteer-core';
 import { writeFileSync } from 'fs';
+import { guardRealPostRequest } from './e2e/real-post-guard.mjs';
+
+await guardRealPostRequest(['tumblr'], 'drive-via-existing-popup');
 const EXT_ID = 'dophemlpjldcejjdjefpjbgngodopkfe';
 const browser = await puppeteer.connect({ browserURL: 'http://localhost:9222' });
 

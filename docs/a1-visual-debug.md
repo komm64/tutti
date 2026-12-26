@@ -109,13 +109,13 @@ Run the matrix against A1 after logging in through noVNC:
 ```powershell
 $env:E2E_CDP = 'http://127.0.0.1:9224'
 $env:E2E_EXTENSION_ID = 'pnnnpeggkapcplenhofpiaikoadhkfnj'
-node scripts/e2e/surface-posting-matrix.mjs --mode preview --repeat 2 --case-timeout-ms 180000
+node scripts/e2e/surface-posting-matrix.mjs --mode preview --platforms <approved-sns> --cases <case> --case-timeout-ms 180000
 ```
 
 Or run it directly on A1 without a local tunnel:
 
 ```powershell
-ssh -i $KEY $A1 "cd ~/tutti-a1-current && E2E_CDP=http://127.0.0.1:9222 E2E_EXTENSION_ID=pnnnpeggkapcplenhofpiaikoadhkfnj node scripts/e2e/surface-posting-matrix.mjs --mode preview --repeat 2 --case-timeout-ms 180000"
+ssh -i $KEY $A1 "cd ~/tutti-a1-current && E2E_CDP=http://127.0.0.1:9222 E2E_EXTENSION_ID=pnnnpeggkapcplenhofpiaikoadhkfnj node scripts/e2e/surface-posting-matrix.mjs --mode preview --platforms <approved-sns> --cases <case> --case-timeout-ms 180000"
 ```
 
 ## Useful Checks

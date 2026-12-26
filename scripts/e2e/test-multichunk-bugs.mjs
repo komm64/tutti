@@ -26,8 +26,13 @@ import {
   loadE2eFixture,
   resolveExtensionId,
 } from './cdp-harness.mjs';
+import { assertLiveRunApproved, guardLivePreview, guardRealPostRequest } from './real-post-guard.mjs';
 
 const AUTOPOST = process.env.AUTOPOST === '1';
+await assertLiveRunApproved(
+  AUTOPOST ? 'post' : 'preview',
+  Object.fromEntries((process.env.PLATFORM || 'x,bluesky,instagram').split(',').map((p) => [p, 1])),
+);
 const PLATFORM_FILTER = process.env.PLATFORM ?? ''; // 'x', 'bluesky', 'instagram', or empty for all
 
 console.log(`[cdp] connecting`);
@@ -147,6 +152,7 @@ const results = [];
 
 for (const sc of scenarios) {
   if (PLATFORM_FILTER && PLATFORM_FILTER !== sc.platform) continue;
+  await (AUTOPOST ? guardRealPostRequest : guardLivePreview)([sc.platform], 'test-multichunk-bugs');
 
   console.log(`\n========== [${sc.id}] ==========`);
   console.log(`platform = ${sc.platform}, text length = ${sc.text.length}`);

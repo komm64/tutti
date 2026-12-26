@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // IG caption editor の DOM 構造を確認。Wizard を進めて caption screen に到達してから snapshot。
 import puppeteer from 'puppeteer-core';
 import { writeFileSync, appendFileSync, readFileSync } from 'fs';

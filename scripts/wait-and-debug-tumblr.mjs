@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // Wait for Tumblr login in the running test Chrome, then dump everything we need.
 import puppeteer from 'puppeteer-core';
 

@@ -1,3 +1,4 @@
+import './live-open-gate.mjs';
 /**
  * Tutti E2E real-post smoke test runner
  *

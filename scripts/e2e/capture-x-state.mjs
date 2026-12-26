@@ -1,3 +1,4 @@
+import './live-open-gate.mjs';
 import { chromium } from 'playwright';
 
 const browser = await chromium.connectOverCDP(process.env.E2E_CDP ?? 'http://localhost:9222', { timeout: 120_000 });

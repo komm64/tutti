@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // Check ren_fujimoto's recent X posts for the test post.
 import puppeteer from 'puppeteer-core';
 const browser = await puppeteer.connect({ browserURL: 'http://localhost:9222', protocolTimeout: 90000 });

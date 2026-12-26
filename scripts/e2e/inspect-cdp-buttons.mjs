@@ -1,3 +1,4 @@
+import './live-open-gate.mjs';
 import { chromium } from 'playwright';
 
 const needle = process.argv[2] ?? '';

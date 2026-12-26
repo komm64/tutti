@@ -1,3 +1,4 @@
+import './live-open-gate.mjs';
 import { chromium } from 'playwright';
 
 const cdpEndpoint = process.env.E2E_CDP ?? 'http://localhost:9222';

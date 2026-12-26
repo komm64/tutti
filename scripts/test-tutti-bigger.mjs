@@ -1,6 +1,9 @@
 import puppeteer from 'puppeteer-core';
 import { connectPuppeteerCdp, disconnectCdp, resolveExtensionId } from './e2e/cdp-harness.mjs';
 import { readFileSync } from 'fs';
+import { guardRealPostRequest } from './e2e/real-post-guard.mjs';
+
+await guardRealPostRequest(['mastodon'], 'test-tutti-bigger');
 const browser = await connectPuppeteerCdp({ puppeteer, browserURL: 'http://localhost:9222' });
 const EXT_ID = await resolveExtensionId(browser);
 

@@ -20,3 +20,7 @@
 
 See `docs/surface-cws-release-flow.md` for the exact staging, scheduled-task,
 CDP tunnel, matrix, and cleanup workflow.
+
+# Live SNS accounts
+
+No automated run on a real SNS account, previews that stop before the post button included. Test on offline mock pages. A live run needs the owner's recorded OK first, naming account, number of runs and purpose. Scripts refuse without it; never bypass that or write the approval yourself. Rules: `docs/project-ground-rules.md`, "Live SNS Accounts". No real-account post URLs or handles in public text.

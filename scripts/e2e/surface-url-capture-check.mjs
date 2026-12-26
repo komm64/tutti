@@ -25,7 +25,7 @@ import {
   resolveCdpEndpoint,
   resolveExtensionId,
 } from './cdp-harness.mjs';
-import { guardRealPostRequest } from './real-post-guard.mjs';
+import { assertLiveRunApproved, guardLivePreview, guardRealPostRequest } from './real-post-guard.mjs';
 
 const cdp = resolveCdpEndpoint({ fallback: 'http://127.0.0.1:9223' });
 const fixturePath = resolve(process.env.IMAGE_PATH ?? 'scripts/e2e/fixtures/test-image.png');
@@ -34,6 +34,10 @@ const platforms = (process.env.PLATFORMS ?? 'threads,tumblr')
   .map((value) => value.trim())
   .filter(Boolean);
 const autoPost = process.env.AUTOPOST === 'false' ? false : true;
+await assertLiveRunApproved(
+  autoPost ? 'post' : 'preview',
+  Object.fromEntries(platforms.map((p) => [p, 1])),
+);
 const text = process.env.POST_TEXT ?? '';
 
 const browser = await connectPlaywrightCdp({ chromium, endpoint: cdp });
@@ -117,7 +121,7 @@ const startedAt = new Date().toISOString();
 console.log(`[surface-urlcapture] extension=${extensionId} started=${startedAt}`);
 console.log(`[surface-urlcapture] posting image-only to ${platforms.join(', ')} autoPost=${autoPost}`);
 
-if (autoPost) await guardRealPostRequest(platforms, 'surface-url-capture-check');
+await (autoPost ? guardRealPostRequest : guardLivePreview)(platforms, 'surface-url-capture-check');
 const popup = await ctx.newPage();
 await popup.goto(`chrome-extension://${extensionId}/popup.html`, { waitUntil: 'domcontentloaded' });
 await popup.waitForTimeout(1000);

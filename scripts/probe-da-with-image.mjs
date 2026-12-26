@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // DeviantArt upload flow を file inject まで進めて metadata form の selector を取る。
 // /studio?new=1 → "Deviation" click → file input に test 画像注入 → 10s 待って metadata 形を snapshot
 import puppeteer from 'puppeteer-core';

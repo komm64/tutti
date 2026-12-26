@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // Try drag & drop simulation for SNS without accessible file input.
 import puppeteer from 'puppeteer-core';
 import { connectPuppeteerCdp, disconnectCdp } from './e2e/cdp-harness.mjs';

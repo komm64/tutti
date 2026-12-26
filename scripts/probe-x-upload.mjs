@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // Focused X upload probe: identify what changes inside the image preview tile
 // during upload vs after upload completion.
 import puppeteer from 'puppeteer-core';

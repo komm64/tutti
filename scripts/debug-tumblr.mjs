@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // 既に動いている Chrome (debug port 9222) に接続して
 // www.tumblr.com/dashboard を開き、Tutti が必要としているデータを総取りする。
 //   node scripts/debug-tumblr.mjs

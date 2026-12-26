@@ -1,3 +1,4 @@
+import './live-open-gate.mjs';
 /**
  * Surface 環境で 何の API creds が設定されてるか確認。
  * Mastodon API path (alt/CW/visibility) の dummy verify を行う前に、

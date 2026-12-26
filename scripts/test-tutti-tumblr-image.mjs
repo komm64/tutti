@@ -1,6 +1,9 @@
 // End-to-end: drive Tutti popup → POST with image to Tumblr only.
 import puppeteer from 'puppeteer-core';
 import { connectPuppeteerCdp, disconnectCdp, resolveExtensionId } from './e2e/cdp-harness.mjs';
+import { guardRealPostRequest } from './e2e/real-post-guard.mjs';
+
+await guardRealPostRequest(['tumblr'], 'test-tutti-tumblr-image');
 const browser = await connectPuppeteerCdp({ puppeteer, browserURL: 'http://localhost:9222', protocolTimeout: 60000 });
 const EXT_ID = await resolveExtensionId(browser);
 

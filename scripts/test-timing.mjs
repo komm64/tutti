@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // Test if Tutti's image injection failure is timing or world isolation.
 // Variant A: short wait (matching Tutti) from MAIN world → does it work?
 // Variant B: long wait (4s) from MAIN world → confirmed works

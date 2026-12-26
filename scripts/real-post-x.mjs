@@ -2,6 +2,9 @@
 // Tracks: (a) modal closes after click? (b) post appears in user timeline?
 import puppeteer from 'puppeteer-core';
 import { connectPuppeteerCdp, disconnectCdp, resolveExtensionId } from './e2e/cdp-harness.mjs';
+import { guardRealPostRequest } from './e2e/real-post-guard.mjs';
+
+await guardRealPostRequest(['x'], 'real-post-x');
 const browser = await connectPuppeteerCdp({ puppeteer, browserURL: 'http://localhost:9222', protocolTimeout: 60000 });
 const EXT_ID = await resolveExtensionId(browser);
 

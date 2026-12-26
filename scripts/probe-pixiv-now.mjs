@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // 現在の Pixiv form state を細かく観察 (CDP-direct)。tag chip 検出 + Post button 状態。
 import { WebSocket } from 'ws';
 

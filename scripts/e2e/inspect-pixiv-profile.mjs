@@ -1,3 +1,4 @@
+import './live-open-gate.mjs';
 import { chromium } from 'playwright';
 
 const browser = process.env.E2E_CDP ? await chromium.connectOverCDP(process.env.E2E_CDP) : null;

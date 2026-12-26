@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // Connect to test Chrome, find tumblr tab, listen to console for [Tutti] tumblr logs.
 import puppeteer from 'puppeteer-core';
 import { connectPuppeteerCdp, disconnectCdp } from './e2e/cdp-harness.mjs';

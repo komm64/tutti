@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // Instagram の compose modal を段階的に probe する。
 // 1 evaluate あたりのデータ量を絞って protocol timeout を回避。
 import puppeteer from 'puppeteer-core';

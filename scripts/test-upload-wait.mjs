@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // Verify: helper's upload wait actually delays response until /api/.../media* finished.
 // Run dry-run (so we don't actually post) but observe inject helper's response timing
 // vs upload network completion.
