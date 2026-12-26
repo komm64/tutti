@@ -17,6 +17,11 @@ describe('instagramWizardDialogs', () => {
     expect(ids(step + PICKER)).toEqual(['picker', 'step']);
   });
 
+  it('finds the photo Crop dialog, which previews the photo as a background image', () => {
+    const step = '<div role="dialog" id="step" aria-label="Crop"><button>Next</button><div style="background-image: url(\'blob:https://www.instagram.com/x\')"></div></div>';
+    expect(ids(step + PICKER)).toEqual(['picker', 'step']);
+  });
+
   it('keeps ignoring an unrelated overlay while a create dialog is open', () => {
     expect(ids(NOTICE + PICKER)).toEqual(['picker']);
   });
