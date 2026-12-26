@@ -4,6 +4,11 @@ import type {
   PostResultMessage,
 } from '../src/messages';
 import { INSTAGRAM_SELECTORS, instagramAdapter } from '../src/adapters/instagram';
+import {
+  runComposerEngine,
+  type ComposerDriver,
+  type ComposerRunInput,
+} from '../src/utils/composer-engine';
 import { executeMultiStepFlow, type Step } from '../src/utils/step-runner';
 import { injectImages, injectTextIntoElement } from '../src/utils/image';
 import {
@@ -27,7 +32,7 @@ import {
   markPostStepStarted,
 } from '../src/utils/post-submission-state';
 
-/** Reels finish uploading after the composer closes; see runPost. */
+/** Reels finish uploading after the composer closes; see settle. */
 const REEL_CONFIGURE_TIMEOUT_MS = 180_000;
 const SIDEBAR_READY_TIMEOUT_MS = 20_000;
 /**
@@ -109,33 +114,117 @@ export default defineContentScript({
   }),
 });
 
+interface InstagramComposerContext {
+  sel: typeof INSTAGRAM_SELECTORS;
+  images: ImageAttachment[];
+  postingUser: string | null;
+}
+
+function createInstagramComposerDriver(
+  onCaptionDropped: () => void,
+): ComposerDriver<InstagramComposerContext> {
+  return {
+    platform: 'instagram',
+    prepare: async ({ images, dryRun }) => {
+      if (!images || images.length === 0) {
+        throw new Error(t('runtimeInstagramMediaRequired'));
+      }
+
+      const sel = await resolveSelectors('instagram', INSTAGRAM_SELECTORS);
+      // The page reports ready before React renders the sidebar (tutti-issues#148).
+      // Everything below, including the username lookup, reads that sidebar.
+      await waitForCondition<Element>(
+        () => document.querySelector(sel.fileInput) ?? findCreateTrigger(),
+        { timeoutMs: SIDEBAR_READY_TIMEOUT_MS, intervalMs: 200 },
+      );
+      const postingUser = dryRun ? null : detectInstagramUser();
+      try {
+        localStorage.removeItem('tutti:ig-latest-post');
+      } catch { /* ignore storage failures */ }
+
+      // IG は "Turn on Notifications" / "Save Your Login Info?" / "Cookie Banner" 等の
+      // ポップアップが wizard 中に被さってくるので、先に dismiss しておく。
+      // Surface 実機 2026-05-13 で発覚: 通知許可 dialog が Create dialog に被さって
+      // findDialogButtonByText が誤検索する事故を防ぐ
+      await dismissOverlayDialogs();
+      return { sel, images, postingUser };
+    },
+    customCompose: composeInstagramPost,
+    settle: async ({ images, postingUser }, { text }) => {
+      const hasVideo = images.some((image) => image.type.startsWith('video/'));
+      await verifyInstagramPosted(hasVideo ? 180_000 : 90_000, text);
+      const readCaptured = (): ReturnType<typeof readFreshCapturedPost> => {
+        try {
+          return readFreshCapturedPost(
+            localStorage.getItem('tutti:ig-latest-post'),
+            text,
+            120_000,
+          );
+        } catch {
+          return undefined;
+        }
+      };
+      let captured = readCaptured();
+      if (!captured?.url && hasVideo) {
+        // A Reel keeps uploading and sends its configure request after the
+        // composer closes. Navigating away now would drop that response (and can
+        // interrupt the share), so wait for it before leaving the page.
+        markPostStepStarted('capture-reel-configure');
+        captured = await waitForCondition(
+          () => readCaptured() ?? null,
+          { timeoutMs: REEL_CONFIGURE_TIMEOUT_MS, intervalMs: 1000 },
+        ) ?? undefined;
+        if (captured?.url) markPostStepCompleted('capture-reel-configure');
+        else markPostStepFailed('capture-reel-configure');
+      }
+      if (captured?.url) {
+        log.info(`IG: URL captured via configure response: ${captured.url}`);
+      }
+      if (postingUser) {
+        await waitForWebActionPacing('navigation');
+        location.assign(`/${postingUser}/`);
+      }
+      // Instagram can accept the caption in the configure request yet save the
+      // post without it (seen on Reels). The response says what was kept.
+      if (text.trim() && captured?.captionSaved === false) {
+        log.warn('IG: configure response saved the post without its caption');
+        onCaptionDropped();
+      }
+      return captured?.url
+        ? { status: 'confirmed', url: captured.url }
+        : { status: 'settled' };
+    },
+  };
+}
+
 async function runPost(
   text: string,
   images?: ImageAttachment[],
   dryRun?: boolean,
 ): Promise<PostResultMessage> {
-  if (!images || images.length === 0) {
-    throw new Error(t('runtimeInstagramMediaRequired'));
-  }
-
-  const sel = await resolveSelectors('instagram', INSTAGRAM_SELECTORS);
-  // The page reports ready before React renders the sidebar (tutti-issues#148).
-  // Everything below, including the username lookup, reads that sidebar.
-  await waitForCondition<Element>(
-    () => document.querySelector(sel.fileInput) ?? findCreateTrigger(),
-    { timeoutMs: SIDEBAR_READY_TIMEOUT_MS, intervalMs: 200 },
+  let captionDropped = false;
+  const result = await runComposerEngine(
+    createInstagramComposerDriver(() => { captionDropped = true; }),
+    { text, images, dryRun },
   );
-  const postingUser = dryRun ? null : detectInstagramUser();
-  try {
-    localStorage.removeItem('tutti:ig-latest-post');
-  } catch { /* ignore storage failures */ }
+  if (!captionDropped) return result;
+  return {
+    ...result,
+    verify: {
+      verified: false,
+      issues: [{
+        kind: 'caption-dropped',
+        message: t('runtimeInstagramCaptionDropped'),
+        severity: 'error',
+      }],
+    },
+  };
+}
 
-  // IG は "Turn on Notifications" / "Save Your Login Info?" / "Cookie Banner" 等の
-  // ポップアップが wizard 中に被さってくるので、先に dismiss しておく。
-  // Surface 実機 2026-05-13 で発覚: 通知許可 dialog が Create dialog に被さって
-  // findDialogButtonByText が誤検索する事故を防ぐ
-  await dismissOverlayDialogs();
-
+async function composeInstagramPost(
+  { sel, images }: InstagramComposerContext,
+  { text, dryRun }: ComposerRunInput,
+): Promise<void> {
   // Wizard 構造 (2026-05-01 検証):
   //   1. Create button click → Modal #1 (file 選択)
   //   2. file inject → Modal #2 "Crop" (Next で進む)
@@ -304,73 +393,6 @@ async function runPost(
     },
     dryRun,
   });
-
-  // dry-run は finalize click をスキップしてるので verify も skip
-  if (!dryRun) {
-    const hasVideo = images.some((image) => image.type.startsWith('video/'));
-    await verifyInstagramPosted(hasVideo ? 180_000 : 90_000, text);
-    const readCaptured = (): ReturnType<typeof readFreshCapturedPost> => {
-      try {
-        return readFreshCapturedPost(
-          localStorage.getItem('tutti:ig-latest-post'),
-          text,
-          120_000,
-        );
-      } catch {
-        return undefined;
-      }
-    };
-    let captured = readCaptured();
-    if (!captured?.url && hasVideo) {
-      // A Reel keeps uploading and sends its configure request after the
-      // composer closes. Navigating away now would drop that response (and can
-      // interrupt the share), so wait for it before leaving the page.
-      markPostStepStarted('capture-reel-configure');
-      captured = await waitForCondition(
-        () => readCaptured() ?? null,
-        { timeoutMs: REEL_CONFIGURE_TIMEOUT_MS, intervalMs: 1000 },
-      ) ?? undefined;
-      if (captured?.url) markPostStepCompleted('capture-reel-configure');
-      else markPostStepFailed('capture-reel-configure');
-    }
-    if (captured?.url) {
-      log.info(`IG: URL captured via configure response: ${captured.url}`);
-    }
-    if (postingUser) {
-      await waitForWebActionPacing('navigation');
-      location.assign(`/${postingUser}/`);
-    }
-    // Instagram can accept the caption in the configure request yet save the
-    // post without it (seen on Reels). The response says what was kept.
-    const captionDropped = !!text.trim() && captured?.captionSaved === false;
-    if (captionDropped) log.warn('IG: configure response saved the post without its caption');
-    return {
-      type: 'POST_RESULT',
-      platform: 'instagram',
-      success: true,
-      confirmed: true,
-      url: captured?.url,
-      ...(captionDropped
-        ? {
-            verify: {
-              verified: false,
-              issues: [{
-                kind: 'caption-dropped',
-                message: t('runtimeInstagramCaptionDropped'),
-                severity: 'error' as const,
-              }],
-            },
-          }
-        : {}),
-    };
-  }
-
-  return {
-    type: 'POST_RESULT',
-    platform: 'instagram',
-    success: true,
-    confirmed: true,
-  };
 }
 
 /**
