@@ -2,7 +2,8 @@
  * Local, deterministic browser smoke for Tutti's most fragile posting boundary.
  *
  * This launches a fresh Chromium profile with the built MV3 extension loaded,
- * serves mock compose pages via Playwright routing, then exercises:
+ * sends every connection of that browser to a local mock server (Playwright
+ * routing misses tabs that the extension opens), then exercises:
  *   1. X popup/background/content preview via chrome.runtime.sendMessage
  *   2. Options API credential editor rendering
  *   3. X popup UI preview submission
@@ -14,7 +15,9 @@
  */
 
 import { chromium } from 'playwright';
+import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { createServer } from 'node:https';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -30,6 +33,8 @@ const mockMastodonHtml = await readFile(resolve(fixtureRoot, 'mock-mastodon-comp
 const mockInstagramHtml = await readFile(resolve(fixtureRoot, 'mock-instagram-wizard.html'), 'utf8');
 const fixtureImageData =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+
+const OFFLINE_MARKER = 'tutti mock server: no such page';
 
 const selectedPlatforms = {
   x: true,
@@ -56,13 +61,15 @@ const userDataDir = await mkdtemp(join(tmpdir(), 'tutti-mock-smoke-profile-'));
 const artifactDir = await mkdtemp(join(artifactRoot, 'e2e-smoke-'));
 
 let context;
+let mockServer;
 let popupPage;
 const failures = [];
 
 try {
-  context = await launchExtensionContext(userDataDir);
+  mockServer = await startMockServer();
+  context = await launchExtensionContext(userDataDir, mockServer.address().port);
   context.setDefaultTimeout(30_000);
-  await installMockRoutes(context);
+  await assertBrowserIsOffline(context);
 
   const extensionId = await detectExtensionId(context);
   console.log(`[mock-smoke] extension id=${extensionId}`);
@@ -86,13 +93,15 @@ try {
   throw error;
 } finally {
   await context?.close().catch(() => {});
+  mockServer?.close();
+  mockServer?.closeAllConnections();
   await rm(userDataDir, { recursive: true, force: true });
   if (failures.length === 0) {
     await rm(artifactDir, { recursive: true, force: true });
   }
 }
 
-async function launchExtensionContext(profileDir) {
+async function launchExtensionContext(profileDir, mockPort) {
   console.log(`[mock-smoke] launching Chromium profile=${profileDir}`);
   return await chromium.launchPersistentContext(profileDir, {
     headless: false,
@@ -100,48 +109,52 @@ async function launchExtensionContext(profileDir) {
     args: [
       `--disable-extensions-except=${extensionDir}`,
       `--load-extension=${extensionDir}`,
+      `--host-resolver-rules=MAP * 127.0.0.1:${mockPort}`,
+      '--ignore-certificate-errors',
       '--no-first-run',
       '--no-default-browser-check',
     ],
   });
 }
 
-async function installMockRoutes(ctx) {
-  await ctx.route('https://x.com/**', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'text/html',
-      body: mockXComposeHtml(),
-    });
+/** Answers for every host. Only the mocked SNS hosts get a page; the rest get 404. */
+async function startMockServer() {
+  const pages = {
+    'x.com': mockXComposeHtml(),
+    'twitter.com': mockXComposeHtml(),
+    'mastodon.social': mockMastodonHtml,
+    'www.instagram.com': mockInstagramHtml,
+    'instagram.com': mockInstagramHtml,
+  };
+  const server = createServer(await createThrowawayCertificate(), (request, response) => {
+    const body = pages[request.headers.host];
+    response.writeHead(body ? 200 : 404, { 'content-type': 'text/html' });
+    response.end(body ?? OFFLINE_MARKER);
   });
-  await ctx.route('https://twitter.com/**', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'text/html',
-      body: mockXComposeHtml(),
-    });
-  });
-  await ctx.route('https://mastodon.social/**', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'text/html',
-      body: mockMastodonHtml,
-    });
-  });
-  await ctx.route('https://www.instagram.com/**', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'text/html',
-      body: mockInstagramHtml,
-    });
-  });
-  await ctx.route('https://instagram.com/**', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'text/html',
-      body: mockInstagramHtml,
-    });
-  });
+  await new Promise((done, fail) => server.once('error', fail).listen(0, '127.0.0.1', done));
+  return server;
+}
+
+async function createThrowawayCertificate() {
+  const dir = await mkdtemp(join(tmpdir(), 'tutti-mock-cert-'));
+  const gitOpenssl = 'C:/Program Files/Git/usr/bin/openssl.exe';
+  try {
+    execFileSync(existsSync(gitOpenssl) ? gitOpenssl : 'openssl', [
+      'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=mock.invalid',
+      '-keyout', join(dir, 'key.pem'), '-out', join(dir, 'cert.pem'),
+    ], { stdio: 'pipe' });
+    return { key: await readFile(join(dir, 'key.pem')), cert: await readFile(join(dir, 'cert.pem')) };
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+/** A .invalid name never resolves, so an answer proves the mapping is active. */
+async function assertBrowserIsOffline(ctx) {
+  const page = await ctx.newPage();
+  await page.goto('https://offline-check.invalid/', { waitUntil: 'domcontentloaded' });
+  assert((await page.content()).includes(OFFLINE_MARKER), 'browser is not limited to the mock server');
+  await page.close();
 }
 
 async function detectExtensionId(ctx) {
