@@ -7,7 +7,10 @@
  *   2. Options API credential editor rendering
  *   3. X popup UI preview submission
  *   4. Mastodon executePostFlow preview
- *   5. Instagram executeMultiStepFlow wizard preview
+ *   5. Instagram executeMultiStepFlow wizard preview, also with a leftover
+ *      create picker beside the Crop / Edit step (photo and video)
+ *
+ * `--only instagram` runs case 5 alone.
  *
  * It does not log in to or post to any real SNS. On failure, artifacts are
  * written under .tmp/e2e-smoke-*.
@@ -30,6 +33,13 @@ const mockMastodonHtml = await readFile(resolve(fixtureRoot, 'mock-mastodon-comp
 const mockInstagramHtml = await readFile(resolve(fixtureRoot, 'mock-instagram-wizard.html'), 'utf8');
 const fixtureImageData =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+
+const onlyIndex = process.argv.indexOf('--only');
+const only = onlyIndex < 0 ? undefined : process.argv[onlyIndex + 1];
+if (onlyIndex >= 0 && only !== 'instagram') {
+  console.error(`[mock-smoke] unsupported --only: ${only}`);
+  process.exit(2);
+}
 
 const selectedPlatforms = {
   x: true,
@@ -68,13 +78,15 @@ try {
   console.log(`[mock-smoke] extension id=${extensionId}`);
   popupPage = await openExtensionPage(context, extensionId, 'history.html');
   await resetExtensionStorage(popupPage);
-  await ensureMockXComposePage(context);
+  if (!only) {
+    await ensureMockXComposePage(context);
 
-  await runRuntimePreviewSmoke(popupPage);
-  await runOptionsCredentialEditorSmoke(context, extensionId);
-  await runPopupPreviewSmoke(context, extensionId);
-  await runMastodonSimplePreviewSmoke(context, popupPage);
-  await runInstagramWizardPreviewSmoke(context, popupPage);
+    await runRuntimePreviewSmoke(popupPage);
+    await runOptionsCredentialEditorSmoke(context, extensionId);
+    await runPopupPreviewSmoke(context, extensionId);
+    await runMastodonSimplePreviewSmoke(context, popupPage);
+  }
+  await runInstagramSmokes(context, popupPage);
 
   console.log('[mock-smoke] PASS');
 } catch (error) {
@@ -295,15 +307,39 @@ async function ensureMockMastodonComposePage(ctx, text) {
   return page;
 }
 
-async function runInstagramWizardPreviewSmoke(ctx, extensionPage) {
-  console.log('[mock-smoke] Instagram wizard preview smoke');
+/** Runs every variant before failing, so one report shows all broken shapes. */
+async function runInstagramSmokes(ctx, extensionPage) {
+  const image = { name: 'test-image.png', type: 'image/png', data: fixtureImageData };
+  // The mock never decodes the video; only its MIME type matters here.
+  const video = { name: 'test-video.mp4', type: 'video/mp4', data: fixtureImageData };
+  const variants = [
+    { label: 'photo', query: '', media: image },
+    { label: 'photo, leftover picker', query: '?leftover', media: image },
+    { label: 'video, leftover picker', query: '?leftover', media: video },
+  ];
+  const errors = [];
+  for (const variant of variants) {
+    try {
+      await runInstagramWizardPreviewSmoke(ctx, extensionPage, variant);
+      console.log(`[mock-smoke] Instagram ${variant.label}: PASS`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error(`[mock-smoke] Instagram ${variant.label}: FAIL ${message}`);
+      errors.push(`${variant.label}: ${message}`);
+    }
+  }
+  assert(errors.length === 0, `Instagram wizard smoke failed\n${errors.join('\n')}`);
+}
+
+async function runInstagramWizardPreviewSmoke(ctx, extensionPage, { label, query, media }) {
+  console.log(`[mock-smoke] Instagram wizard preview smoke (${label})`);
   const text = `tutti mock instagram wizard ${Date.now()}`;
-  const page = await ensureMockInstagramPage(ctx);
+  const page = await openMockInstagramPage(ctx, query);
   await page.evaluate(() => {
     setTimeout(() => document.dispatchEvent(new Event('mock-render-sidebar')), 2500);
   });
   const response = await withTimeout(
-    extensionPage.evaluate(async ({ text, imageData }) => {
+    extensionPage.evaluate(async ({ text, media }) => {
       const tabs = await chrome.tabs.query({ url: ['https://www.instagram.com/*'] });
       const tab = tabs.find((candidate) => candidate.title === 'Mock Instagram Wizard');
       if (typeof tab?.id !== 'number') throw new Error('mock Instagram tab not found');
@@ -311,14 +347,10 @@ async function runInstagramWizardPreviewSmoke(ctx, extensionPage) {
         type: 'POST_TO_PLATFORM',
         platform: 'instagram',
         text,
-        images: [{
-          name: 'test-image.png',
-          type: 'image/png',
-          data: imageData,
-        }],
+        images: [media],
         dryRun: true,
       });
-    }, { text, imageData: fixtureImageData }),
+    }, { text, media }),
     60_000,
     'Instagram wizard POST_TO_PLATFORM timed out',
   );
@@ -351,13 +383,12 @@ async function runInstagramWizardPreviewSmoke(ctx, extensionPage) {
   await assertSeedHistoryUnchanged(extensionPage, 'Instagram preview');
 }
 
-async function ensureMockInstagramPage(ctx) {
-  const url = 'https://www.instagram.com/';
-  const existing = ctx.pages().find((page) => page.url() === url);
-  const page = existing ?? await ctx.newPage();
-  if (!existing) {
-    await page.goto(url, { waitUntil: 'domcontentloaded' });
+async function openMockInstagramPage(ctx, query) {
+  for (const page of ctx.pages()) {
+    if (page.url().startsWith('https://www.instagram.com/')) await page.close();
   }
+  const page = await ctx.newPage();
+  await page.goto(`https://www.instagram.com/${query}`, { waitUntil: 'domcontentloaded' });
   const title = await page.title().catch(() => '');
   assert(
     title === 'Mock Instagram Wizard',
