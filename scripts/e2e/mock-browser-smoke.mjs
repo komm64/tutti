@@ -8,6 +8,9 @@
  *   3. X popup UI preview submission
  *   4. Mastodon executePostFlow preview
  *   5. Instagram executeMultiStepFlow wizard preview
+ *   6. Misskey video post whose upload starts only after submit (all mocked)
+ *
+ * Pass case names (e.g. `misskey instagram`) to run only those.
  *
  * It does not log in to or post to any real SNS. On failure, artifacts are
  * written under .tmp/e2e-smoke-*.
@@ -28,8 +31,12 @@ const artifactRoot = resolve(repoRoot, '.tmp');
 const fixtureRoot = resolve(repoRoot, 'scripts', 'e2e', 'fixtures');
 const mockMastodonHtml = await readFile(resolve(fixtureRoot, 'mock-mastodon-compose.html'), 'utf8');
 const mockInstagramHtml = await readFile(resolve(fixtureRoot, 'mock-instagram-wizard.html'), 'utf8');
+const mockMisskeyHtml = await readFile(resolve(fixtureRoot, 'mock-misskey-share.html'), 'utf8');
+const fixtureVideoData = (await readFile(resolve(fixtureRoot, 'tiny-vp8.webm.b64'), 'utf8')).replace(/\s+/g, '');
 const fixtureImageData =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+
+const mockMisskeyNotes = [];
 
 const selectedPlatforms = {
   x: true,
@@ -70,11 +77,20 @@ try {
   await resetExtensionStorage(popupPage);
   await ensureMockXComposePage(context);
 
-  await runRuntimePreviewSmoke(popupPage);
-  await runOptionsCredentialEditorSmoke(context, extensionId);
-  await runPopupPreviewSmoke(context, extensionId);
-  await runMastodonSimplePreviewSmoke(context, popupPage);
-  await runInstagramWizardPreviewSmoke(context, popupPage);
+  const cases = {
+    runtime: () => runRuntimePreviewSmoke(popupPage),
+    options: () => runOptionsCredentialEditorSmoke(context, extensionId),
+    popup: () => runPopupPreviewSmoke(context, extensionId),
+    mastodon: () => runMastodonSimplePreviewSmoke(context, popupPage),
+    instagram: () => runInstagramWizardPreviewSmoke(context, popupPage),
+    misskey: () => runMisskeyStagedVideoPostSmoke(context, popupPage),
+  };
+  const only = process.argv.slice(2);
+  const unknown = only.filter((name) => !(name in cases));
+  assert(unknown.length === 0, `unknown case: ${unknown.join(', ')}`);
+  for (const [name, run] of Object.entries(cases)) {
+    if (only.length === 0 || only.includes(name)) await run();
+  }
 
   console.log('[mock-smoke] PASS');
 } catch (error) {
@@ -127,6 +143,25 @@ async function installMockRoutes(ctx) {
       contentType: 'text/html',
       body: mockMastodonHtml,
     });
+  });
+  await ctx.route('https://misskey.io/**', async (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (!pathname.startsWith('/api/')) {
+      await route.fulfill({ status: 200, contentType: 'text/html', body: mockMisskeyHtml });
+    } else if (pathname === '/api/notes/create') {
+      mockMisskeyNotes.unshift({
+        id: 'mocknote01',
+        text: route.request().postDataJSON().text,
+        createdAt: new Date().toISOString(),
+      });
+      await route.fulfill({ status: 204 });
+    } else {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(pathname === '/api/users/notes' ? mockMisskeyNotes : { id: 'mockfile01' }),
+      });
+    }
   });
   await ctx.route('https://www.instagram.com/**', async (route) => {
     await route.fulfill({
@@ -349,6 +384,52 @@ async function runInstagramWizardPreviewSmoke(ctx, extensionPage) {
   const shareOutline = await page.locator('#share').evaluate((element) => element.style.outline);
   assert(/dashed/.test(shareOutline), `Instagram Share was not highlighted: ${shareOutline}`);
   await assertSeedHistoryUnchanged(extensionPage, 'Instagram preview');
+}
+
+async function runMisskeyStagedVideoPostSmoke(ctx, extensionPage) {
+  console.log('[mock-smoke] Misskey staged video post smoke');
+  const text = `tutti mock misskey video ${Date.now()}`;
+  const page = await ctx.newPage();
+  await page.goto(`https://misskey.io/share?text=${encodeURIComponent(text)}`, {
+    waitUntil: 'domcontentloaded',
+  });
+  assert(await page.title() === 'Mock Misskey Share', 'mock Misskey route did not load');
+  const send = (dryRun) => withTimeout(
+    extensionPage.evaluate(async ({ text, data, dryRun }) => {
+      const [tab] = await chrome.tabs.query({ url: ['https://misskey.io/share*'] });
+      return await chrome.tabs.sendMessage(tab.id, {
+        type: 'POST_TO_PLATFORM',
+        platform: 'misskey',
+        text,
+        images: [{ name: 'clip.webm', type: 'video/webm', data }],
+        dryRun,
+      });
+    }, { text, data: fixtureVideoData, dryRun }),
+    60_000,
+    'Misskey POST_TO_PLATFORM timed out',
+  );
+  const readState = () => page.evaluate(() => window.__tuttiMockMisskeyState);
+
+  assertContentPreviewResult(await send(true), 'misskey');
+  const previewState = await readState();
+  assert(
+    previewState.files.length === 1 && previewState.submitClicks === 0 && previewState.uploads === 0,
+    `Misskey preview changed more than the form: ${JSON.stringify(previewState)}`,
+  );
+
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  const result = await send(false);
+  const state = await readState();
+  assert(
+    result?.success === true && result.url === 'https://misskey.io/notes/mocknote01',
+    `Misskey video post was not confirmed: ${JSON.stringify(result)}`,
+  );
+  assert(
+    state.files.length === 1 && state.uploads === 1 && state.notes === 1 &&
+      state.submitClicks === 1 && state.navClicks === 0,
+    `Misskey video was not posted exactly once: ${JSON.stringify(state)}`,
+  );
+  await page.close();
 }
 
 async function ensureMockInstagramPage(ctx) {

@@ -76,6 +76,8 @@ export interface PostFlowOptions {
   clickPostButton?: () => Promise<void>;
   /** 実投稿の不可逆 submit 直前に入れる pacing。テストでは no-op を注入できる。 */
   preSubmitPacing?: () => Promise<unknown>;
+  /** false なら動画でも注入時の受理確認を待たず、beforeSubmit 側の確認に任せる */
+  requireVideoAccepted?: boolean;
   /** upload request または compose preview で media 受理を確認する */
   requireMediaAccepted?: boolean;
   /** compose preview が出るまで media 注入成功扱いにしない */
@@ -121,6 +123,7 @@ export async function executePostFlow(options: PostFlowOptions): Promise<void> {
     textInjector = injectTextIntoElement,
     clickPostButton,
     preSubmitPacing = () => waitForWebActionPacing('submit'),
+    requireVideoAccepted,
     requireMediaAccepted,
     requireMediaPreview,
     requireUploadComplete,
@@ -173,6 +176,7 @@ export async function executePostFlow(options: PostFlowOptions): Promise<void> {
     await attachMedia(images, {
       fileInputSelector,
       dropTargetSelector,
+      requireVideoAccepted,
       requireMediaAccepted,
       requireMediaPreview,
       requireUploadComplete,
@@ -302,6 +306,7 @@ async function attachMedia(
   options: Pick<PostFlowOptions,
     'fileInputSelector' |
     'dropTargetSelector' |
+    'requireVideoAccepted' |
     'requireMediaAccepted' |
     'requireMediaPreview' |
     'requireUploadComplete' |
@@ -319,6 +324,7 @@ async function attachMedia(
     try {
       if (strategy === 'input' && options.fileInputSelector) {
         await injectImages(images, options.fileInputSelector, {
+          requireVideoAccepted: options.requireVideoAccepted,
           requireMediaAccepted: options.requireMediaAccepted,
           requireMediaPreview: options.requireMediaPreview,
           requireUploadComplete: options.requireUploadComplete,
@@ -327,6 +333,7 @@ async function attachMedia(
       }
       if (strategy === 'drop' && options.dropTargetSelector) {
         await dropImages(images, options.dropTargetSelector, {
+          requireVideoAccepted: options.requireVideoAccepted,
           requireMediaAccepted: options.requireMediaAccepted,
           requireMediaPreview: options.requireMediaPreview,
           requireUploadComplete: options.requireUploadComplete,
