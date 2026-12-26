@@ -46,8 +46,8 @@ const IG_LABELS = {
   originalCrop: ['Original', 'オリジナル', '元のサイズ', '元の比率', 'Original ratio', 'الأصل'],
   dismiss: ['Not Now', 'あとで', 'いいえ', 'No thanks', 'Decline', '後で', 'ليس الآن'],
 };
-const IG_CREATE_DIALOG_RE = /create|投稿|إنشاء|منشور/i;
 const IG_SHARED_RE = /shared|共有しました|posted|تمت مشاركة|تم نشر/i;
+import { instagramWizardDialogs, isInstagramCreateDialog } from '../src/utils/instagram-wizard-dialog';
 import { clickElementWithPacing, waitForWebActionPacing } from '../src/utils/web-action-pacing';
 
 /**
@@ -560,8 +560,7 @@ async function dismissOverlayDialogs(): Promise<void> {
   const dialogs = document.querySelectorAll<HTMLElement>('[role="dialog"]');
   for (const dialog of dialogs) {
     // Create dialog 自体は dismiss しない (aria-label で識別)
-    const aria = dialog.getAttribute('aria-label') ?? '';
-    if (IG_CREATE_DIALOG_RE.test(aria)) continue;
+    if (isInstagramCreateDialog(dialog)) continue;
     const buttons = Array.from(dialog.querySelectorAll<HTMLElement>('button, [role="button"]'));
     for (const b of buttons) {
       const t = (b.textContent ?? '').trim();
@@ -625,16 +624,12 @@ function findCreateSubmenuItem(texts: string[]): HTMLElement | null {
 /**
  * Create dialog 内で text が完全一致 (trim 後) する button / [role="button"] を
  * 探す。Notification dialog 等 別の overlay dialog の同名 button を誤検出
- * しないため、aria-label が "Create"/"投稿" を含む dialog に scope する。
+ * しないため、instagramWizardDialogs() の dialog に scope する。
  * 同じテキストが複数あれば最後のものを返す (大抵は最下部の primary action)。
  */
 function findDialogButtonByText(texts: string[]): HTMLElement | null {
-  const dialogs = Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"]'));
-  // Create dialog (aria-label="Create new post" 等) を優先
-  const createDialogs = dialogs.filter((d) => IG_CREATE_DIALOG_RE.test(d.getAttribute('aria-label') ?? ''));
-  const target = createDialogs.length > 0 ? createDialogs : dialogs;
   let lastVisibleMatch: HTMLElement | null = null;
-  for (const dialog of target) {
+  for (const dialog of instagramWizardDialogs()) {
     const buttons = dialog.querySelectorAll<HTMLElement>('button, [role="button"]');
     for (const b of buttons) {
       if (!elementTextMatches(b, texts) || !isVisibleElement(b)) continue;

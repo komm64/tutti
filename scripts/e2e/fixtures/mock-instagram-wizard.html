@@ -14,6 +14,8 @@
 <body>
   <nav></nav>
   <main id="wizard"></main>
+  <!-- The home feed behind the dialogs always shows pictures. -->
+  <article><img alt="feed" width="120" height="120" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'/%3E"></article>
   <script>
     window.__tuttiMockInstagramState = {
       transitions: [],
@@ -23,6 +25,13 @@
     };
     const state = window.__tuttiMockInstagramState;
     const wizard = document.querySelector('#wizard');
+    // ?leftover: the picker stays mounted, without media, after the Crop dialog.
+    // Structure recorded on the live site on 2026-12-26 (tutti#243).
+    const leftoverPicker = new URLSearchParams(location.search).has('leftover')
+      ? '<section role="dialog" aria-label="Create new post">' +
+        '<input type="file" accept="image/png,image/jpeg,video/mp4">' +
+        '<button type="button">Select from computer</button></section>'
+      : '';
 
     // Instagram renders the sidebar well after the document is ready.
     document.addEventListener('mock-render-sidebar', () => {
@@ -43,17 +52,25 @@
       document.querySelector('#media').addEventListener('change', (event) => {
         state.fileCount = event.currentTarget.files.length;
         state.transitions.push('file-selected');
-        renderCrop(URL.createObjectURL(event.currentTarget.files[0]));
+        const file = event.currentTarget.files[0];
+        renderCrop(URL.createObjectURL(file), file.type.startsWith('video/'));
       });
     }
 
-    function renderCrop(previewUrl) {
+    // The live Crop step shows a photo as a CSS background, a video as <video>.
+    function mediaPreview(previewUrl, isVideo) {
+      if (isVideo) return '<video src="' + previewUrl + '" width="120" height="120"></video>';
+      if (!leftoverPicker) return '<img src="' + previewUrl + '" width="120" height="120">';
+      return '<div style="width:120px;height:120px;background-image:url(' + previewUrl + ')"></div>';
+    }
+
+    function renderCrop(previewUrl, isVideo) {
       wizard.innerHTML = '<section role="dialog" aria-label="Crop">' +
-        '<img src="' + previewUrl + '" width="120" height="120">' +
+        mediaPreview(previewUrl, isVideo) +
         '<div id="crop-options"></div>' +
         '<button id="crop-selector" type="button">Select crop</button>' +
         '<button id="crop-next" type="button">Next</button>' +
-        '</section>';
+        '</section>' + leftoverPicker;
       document.querySelector('#crop-selector').addEventListener('click', () => {
         state.transitions.push('crop-original-open');
         document.querySelector('#crop-options').innerHTML =
@@ -65,14 +82,15 @@
       });
       document.querySelector('#crop-next').addEventListener('click', () => {
         state.transitions.push('crop-next');
-        renderEdit();
+        renderEdit(previewUrl, isVideo);
       });
     }
 
-    function renderEdit() {
+    function renderEdit(previewUrl, isVideo) {
       wizard.innerHTML = '<section role="dialog" aria-label="Edit">' +
+        (isVideo ? mediaPreview(previewUrl, true) : '<canvas width="120" height="120"></canvas>') +
         '<button id="edit-next" type="button">Next</button>' +
-        '</section>';
+        '</section>' + leftoverPicker;
       document.querySelector('#edit-next').addEventListener('click', () => {
         state.transitions.push('edit-next');
         renderCaption();
@@ -83,7 +101,7 @@
       wizard.innerHTML = '<section role="dialog" aria-label="Create new post">' +
         '<div id="caption" contenteditable="true" aria-label="Write a caption..."></div>' +
         '<button id="share" type="button">Share</button>' +
-        '</section>';
+        '</section>' + leftoverPicker;
       const caption = document.querySelector('#caption');
       caption.addEventListener('input', () => {
         state.caption = caption.textContent || '';
