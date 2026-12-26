@@ -4,6 +4,11 @@ import type {
   PostResultMessage,
 } from '../src/messages';
 import { DEVIANTART_SELECTORS, buildDeviantArtTitle, deviantartAdapter } from '../src/adapters/deviantart';
+import {
+  runComposerEngine,
+  type ComposerDriver,
+  type ComposerRunInput,
+} from '../src/utils/composer-engine';
 import { executeMultiStepFlow, type Step } from '../src/utils/step-runner';
 import { injectImages, injectTagList, injectTextIntoElement } from '../src/utils/image';
 import {
@@ -63,21 +68,51 @@ export default defineContentScript({
   }),
 });
 
+interface DeviantArtComposerContext {
+  sel: typeof DEVIANTART_SELECTORS;
+  title: string;
+  image: ImageAttachment;
+}
+
+function createDeviantArtComposerDriver(): ComposerDriver<DeviantArtComposerContext> {
+  return {
+    platform: 'deviantart',
+    prepare: async ({ text, images }) => {
+      const image = images?.[0];
+      if (!images || !image) {
+        throw new Error(t('runtimeDeviantArtImageRequired'));
+      }
+      if (images.length > 1) {
+        log.warn(`DA は 1 deviation = 1 image。${images.length} 枚から最初の 1 枚のみ使用`);
+      }
+
+      const sel = await resolveSelectors('deviantart', DEVIANTART_SELECTORS);
+      return { sel, title: buildDeviantArtTitle(text), image };
+    },
+    customCompose: composeDeviantArtPost,
+    settle: async () => {
+      // DA が /<user>/art/<title>-<id> へ redirect するのを待つ
+      // v0.5.7: redirect 検知失敗時に throw しない (実投稿は landing しているケースあり)
+      const url = await waitForPostUrl([
+        /^https:\/\/(?:www\.)?deviantart\.com\/[^/]+\/art\/[^/?#]+/,
+      ], 30000);
+      return url ? { status: 'confirmed', url } : { status: 'settled' };
+    },
+  };
+}
+
 async function runPost(
   text: string,
   images?: ImageAttachment[],
   dryRun?: boolean,
 ): Promise<PostResultMessage> {
-  if (!images || images.length === 0) {
-    throw new Error(t('runtimeDeviantArtImageRequired'));
-  }
-  if (images.length > 1) {
-    log.warn(`DA は 1 deviation = 1 image。${images.length} 枚から最初の 1 枚のみ使用`);
-  }
+  return await runComposerEngine(createDeviantArtComposerDriver(), { text, images, dryRun });
+}
 
-  const sel = await resolveSelectors('deviantart', DEVIANTART_SELECTORS);
-  const title = buildDeviantArtTitle(text);
-
+async function composeDeviantArtPost(
+  { sel, title, image }: DeviantArtComposerContext,
+  { text, dryRun }: ComposerRunInput,
+): Promise<void> {
   const steps: Step[] = [
     // Step 1: image inject。/studio?new=1 chooser ページの Deviation タイル内
     // hidden input に setter 経由でファイルを入れると、DA の React が反応して
@@ -91,7 +126,7 @@ async function runPost(
           log.info('DA: metadata form already visible, skipping image inject');
           return;
         }
-        await injectImages([images[0]!], sel.fileInput, {
+        await injectImages([image], sel.fileInput, {
           requireMediaAccepted: true,
           requireMediaPreview: true,
         });
@@ -214,21 +249,4 @@ async function runPost(
     },
     dryRun,
   });
-
-  // dryRun でなければ DA が /<user>/art/<title>-<id> へ redirect するのを待つ
-  let url: string | undefined;
-  if (!dryRun) {
-    // v0.5.7: redirect 検知失敗時に throw しない (実投稿は landing しているケースあり)
-    const captured = await waitForPostUrl([
-      /^https:\/\/(?:www\.)?deviantart\.com\/[^/]+\/art\/[^/?#]+/,
-    ], 30000);
-    if (captured) url = captured;
-  }
-
-  return {
-    type: 'POST_RESULT',
-    platform: 'deviantart',
-    success: true,
-    url,
-  };
 }
