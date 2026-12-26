@@ -10,6 +10,17 @@ function text(value: unknown): string | undefined {
     : undefined;
 }
 
+function payloadStatus(body: Record<string, unknown>): number | undefined {
+  const meta = record(body.meta);
+  if (typeof meta?.status === 'number') return meta.status;
+  return typeof body.status === 'number' ? body.status : undefined;
+}
+
+export function isRateLimitedUpload(payload: unknown): boolean {
+  const body = record(payload);
+  return !!body && payloadStatus(body) === 429;
+}
+
 /**
  * SNS upload APIs often return HTTP errors as JSON while still completing the
  * browser resource. Extract the user-actionable reason instead of treating
@@ -31,11 +42,7 @@ export function extractMediaUploadFailure(payload: unknown): string | undefined 
   }
 
   const meta = record(body.meta);
-  const status = typeof meta?.status === 'number'
-    ? meta.status
-    : typeof body.status === 'number'
-      ? body.status
-      : undefined;
+  const status = payloadStatus(body);
   const errors = Array.isArray(body.errors)
     ? body.errors.map(record).filter((entry): entry is Record<string, unknown> => !!entry)
     : [];

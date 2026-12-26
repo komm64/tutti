@@ -198,5 +198,8 @@
   "userActionRequiredNotifyTitle": { "message": "Tutti tarvitsee toimiasi" },
   "userActionRequiredCaptcha": { "message": "Suorita CAPTCHA välilehdellä $PLATFORM$. Julkaiseminen jatkuu automaattisesti.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "Suorita vahvistus välilehdellä $PLATFORM$. Julkaiseminen jatkuu automaattisesti.", "placeholders": { "PLATFORM": { "content": "$1" } } },
-  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky: vahvistusta ei suoritettu 5 minuutin kuluessa" }
+  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky: vahvistusta ei suoritettu 5 minuutin kuluessa" },
+  "failureReasonAccountRestricted": { "message": "Tämä tili saattaa olla lukittu tai jäädytetty" },
+  "failureGuidanceAccountRestricted": { "message": "Avaa $PLATFORM$ selaimessa ja tarkista tilin tila. Tutti pysähtyi eikä yritä automaattisesti uudelleen.", "placeholders": { "PLATFORM": { "content": "$1" } } },
+  "responsibleUseDialogPageOperation": { "message": "Tutti käyttää sivuston sivua puolestasi. Jotkin palvelut voivat rajoittaa tällaisia työkaluja käyttäviä tilejä tai jäädyttää ne. Käytä sitä oman harkintasi mukaan." }
 }

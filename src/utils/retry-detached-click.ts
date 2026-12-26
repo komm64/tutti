@@ -1,3 +1,5 @@
+import { detectPageAccountStop } from './account-stop-result';
+
 /**
  * Retry once when the page-world click bridge reports that its marked target
  * disappeared. The callback must reacquire the live element on every call.
@@ -12,7 +14,11 @@ export async function retryDetachedClick<T>(
   try {
     return await clickFreshTarget();
   } catch (error) {
-    if (!(error instanceof Error) || error.message !== 'click target not found') {
+    if (
+      !(error instanceof Error) ||
+      error.message !== 'click target not found' ||
+      detectPageAccountStop()
+    ) {
       throw error;
     }
     await beforeRetry();

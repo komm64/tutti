@@ -198,5 +198,8 @@
   "userActionRequiredNotifyTitle": { "message": "Tutti се нуждае от вашето действие" },
   "userActionRequiredCaptcha": { "message": "Завършете CAPTCHA в раздела $PLATFORM$. Публикуването ще продължи автоматично.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "Завършете потвърждението в раздела $PLATFORM$. Публикуването ще продължи автоматично.", "placeholders": { "PLATFORM": { "content": "$1" } } },
-  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky: потвърждението не беше завършено в рамките на 5 минути" }
+  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky: потвърждението не беше завършено в рамките на 5 минути" },
+  "failureReasonAccountRestricted": { "message": "Този акаунт може да е заключен или спрян" },
+  "failureGuidanceAccountRestricted": { "message": "Отворете $PLATFORM$ в браузъра си и проверете състоянието на акаунта. Tutti спря и няма да опита отново автоматично.", "placeholders": { "PLATFORM": { "content": "$1" } } },
+  "responsibleUseDialogPageOperation": { "message": "Tutti управлява страницата на сайта вместо вас. Някои услуги може да ограничат или спрат акаунти, които използват такива инструменти. Използвайте го по своя преценка." }
 }

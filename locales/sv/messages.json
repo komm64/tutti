@@ -198,5 +198,8 @@
   "userActionRequiredNotifyTitle": { "message": "Tutti behöver din åtgärd" },
   "userActionRequiredCaptcha": { "message": "Slutför CAPTCHA i fliken $PLATFORM$. Publiceringen fortsätter automatiskt.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "Slutför bekräftelsen i fliken $PLATFORM$. Publiceringen fortsätter automatiskt.", "placeholders": { "PLATFORM": { "content": "$1" } } },
-  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky: bekräftelsen slutfördes inte inom 5 minuter" }
+  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky: bekräftelsen slutfördes inte inom 5 minuter" },
+  "failureReasonAccountRestricted": { "message": "Kontot kan vara låst eller avstängt" },
+  "failureGuidanceAccountRestricted": { "message": "Öppna $PLATFORM$ i webbläsaren och kontrollera kontots status. Tutti har stoppat och försöker inte igen automatiskt.", "placeholders": { "PLATFORM": { "content": "$1" } } },
+  "responsibleUseDialogPageOperation": { "message": "Tutti sköter webbplatsens sida åt dig. Vissa tjänster kan begränsa eller stänga av konton som använder sådana verktyg. Använd det efter eget omdöme." }
 }

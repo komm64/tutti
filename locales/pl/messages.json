@@ -198,5 +198,8 @@
   "userActionRequiredNotifyTitle": { "message": "Tutti wymaga Twojego działania" },
   "userActionRequiredCaptcha": { "message": "Ukończ CAPTCHA na karcie $PLATFORM$. Publikowanie zostanie automatycznie wznowione.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "Ukończ potwierdzenie na karcie $PLATFORM$. Publikowanie zostanie automatycznie wznowione.", "placeholders": { "PLATFORM": { "content": "$1" } } },
-  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky: potwierdzenie nie zostało ukończone w ciągu 5 minut" }
+  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky: potwierdzenie nie zostało ukończone w ciągu 5 minut" },
+  "failureReasonAccountRestricted": { "message": "To konto może być zablokowane lub zawieszone" },
+  "failureGuidanceAccountRestricted": { "message": "Otwórz $PLATFORM$ w przeglądarce i sprawdź stan konta. Tutti zatrzymał się i nie ponowi próby automatycznie.", "placeholders": { "PLATFORM": { "content": "$1" } } },
+  "responsibleUseDialogPageOperation": { "message": "Tutti obsługuje stronę serwisu za Ciebie. Niektóre usługi mogą ograniczać lub zawieszać konta korzystające z takich narzędzi. Używaj go według własnego uznania." }
 }

@@ -10,6 +10,7 @@ import { PageLoadTimeoutError } from './page-load-timeout-error';
 import { log } from '../utils/logger';
 import { t } from '../utils/i18n';
 import { waitForWebActionPacing } from '../utils/web-action-pacing';
+import { readTabAccountStop } from './tab-account-stop';
 import { retryTransientTabAction } from './tab-action-retry';
 
 /** 既存 / 新規どちらでも、 tab 内 content script の準備が整うまでの猶予 */
@@ -116,6 +117,7 @@ export async function openOrFocusTab(
       await restoreRequestedWindowFocus(options, existing.windowId);
     }
     await retryPreSubmitLoadWait(
+      existingTabId,
       () => waitForTabUrlReady(existingTabId, composeUrl, options.relaxedComposeUrlReady === true),
       options,
       () => retryTransientTabAction('retry SNS tab navigation', () => (
@@ -157,6 +159,7 @@ export async function openOrFocusTab(
   }
   try {
     await retryPreSubmitLoadWait(
+      createdTabId,
       () => waitForTabComplete(createdTabId),
       options,
       () => retryTransientTabAction('reload SNS tab after load timeout', () => (
@@ -306,6 +309,7 @@ function waitForTabUrlReady(tabId: number, expectedUrl: string, relaxedComposeUr
 }
 
 async function retryPreSubmitLoadWait(
+  tabId: number,
   wait: () => Promise<void>,
   options: OpenOrFocusTabOptions,
   retryNavigation: () => Promise<unknown>,
@@ -316,7 +320,11 @@ async function retryPreSubmitLoadWait(
       await wait();
       return;
     } catch (e) {
-      if (!(e instanceof PageLoadTimeoutError) || attempt >= maxRetries) throw e;
+      if (!(e instanceof PageLoadTimeoutError)) throw e;
+      // Redirected to a login or challenge page: hand the tab to the caller,
+      // which reports it, instead of loading the compose URL again.
+      if (await readTabAccountStop(tabId)) return;
+      if (attempt >= maxRetries) throw e;
       log.warn(`SNS tab load timed out before submit; retrying navigation (${attempt + 1}/${maxRetries})`);
       await retryNavigation();
       await sleep(options.loadRetryDelayMs ?? DEFAULT_LOAD_RETRY_DELAY_MS);

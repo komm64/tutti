@@ -12,6 +12,7 @@ import {
   isFlowButtonDisabled,
   waitForSubmitButton,
 } from './flow-finalization';
+import { detectPageAccountStop } from './account-stop-result';
 import { dropImages, injectImages, injectTextIntoElement } from './image';
 import { t } from './i18n';
 import {
@@ -336,7 +337,7 @@ async function attachMedia(
       }
     } catch (e) {
       lastError = e;
-      if (!isRecoverableAttachStrategyError(e)) throw e;
+      if (!isRecoverableAttachStrategyError(e) || detectPageAccountStop(errorMessage(e))) throw e;
       console.warn(
         `[Tutti] media attach ${strategy} did not complete; trying next strategy: ` +
         `${e instanceof Error ? e.message : String(e)}`,
@@ -348,8 +349,12 @@ async function attachMedia(
   throw new Error(t('runtimeImageUnsupported'));
 }
 
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
 function isRecoverableAttachStrategyError(err: unknown): boolean {
-  const msg = err instanceof Error ? err.message : String(err);
+  const msg = errorMessage(err);
   return /(?:file input|drop target) not found/i.test(msg) ||
     /Timed out while waiting for the media upload or preview/i.test(msg);
 }

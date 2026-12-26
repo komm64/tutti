@@ -198,5 +198,8 @@
   "userActionRequiredNotifyTitle": { "message": "Το Tutti χρειάζεται την ενέργειά σας" },
   "userActionRequiredCaptcha": { "message": "Ολοκληρώστε το CAPTCHA στην καρτέλα $PLATFORM$. Η δημοσίευση θα συνεχιστεί αυτόματα.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "Ολοκληρώστε την επιβεβαίωση στην καρτέλα $PLATFORM$. Η δημοσίευση θα συνεχιστεί αυτόματα.", "placeholders": { "PLATFORM": { "content": "$1" } } },
-  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky: η επιβεβαίωση δεν ολοκληρώθηκε εντός 5 λεπτών" }
+  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky: η επιβεβαίωση δεν ολοκληρώθηκε εντός 5 λεπτών" },
+  "failureReasonAccountRestricted": { "message": "Αυτός ο λογαριασμός ενδέχεται να είναι κλειδωμένος ή σε αναστολή" },
+  "failureGuidanceAccountRestricted": { "message": "Ανοίξτε το $PLATFORM$ στο πρόγραμμα περιήγησης και ελέγξτε την κατάσταση του λογαριασμού. Το Tutti σταμάτησε και δεν θα δοκιμάσει ξανά αυτόματα.", "placeholders": { "PLATFORM": { "content": "$1" } } },
+  "responsibleUseDialogPageOperation": { "message": "Το Tutti χειρίζεται τη σελίδα του ιστότοπου για εσάς. Ορισμένες υπηρεσίες ενδέχεται να περιορίσουν ή να αναστείλουν λογαριασμούς που χρησιμοποιούν τέτοια εργαλεία. Χρησιμοποιήστε το κατά την κρίση σας." }
 }

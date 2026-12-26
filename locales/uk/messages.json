@@ -198,5 +198,8 @@
   "userActionRequiredNotifyTitle": { "message": "Tutti потребує вашої дії" },
   "userActionRequiredCaptcha": { "message": "Завершіть CAPTCHA на вкладці $PLATFORM$. Публікація продовжиться автоматично.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "Завершіть підтвердження на вкладці $PLATFORM$. Публікація продовжиться автоматично.", "placeholders": { "PLATFORM": { "content": "$1" } } },
-  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky: підтвердження не було завершено протягом 5 хвилин" }
+  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky: підтвердження не було завершено протягом 5 хвилин" },
+  "failureReasonAccountRestricted": { "message": "Можливо, цей акаунт заблоковано або призупинено" },
+  "failureGuidanceAccountRestricted": { "message": "Відкрийте $PLATFORM$ у браузері та перевірте стан акаунта. Tutti зупинився й не повторюватиме спробу автоматично.", "placeholders": { "PLATFORM": { "content": "$1" } } },
+  "responsibleUseDialogPageOperation": { "message": "Tutti керує сторінкою сайту замість вас. Деякі сервіси можуть обмежувати або блокувати акаунти, які використовують такі інструменти. Користуйтеся ним на власний розсуд." }
 }

@@ -22,6 +22,7 @@ const USER_ACTIONS = new Set([
   'check-post-before-retry',
   'fix-media',
   'wait',
+  'account-restricted',
   'report-ui-change',
 ]);
 const LOG_LEVELS = new Set(['OFF', 'ERROR', 'WARN', 'INFO', 'DEBUG']);
