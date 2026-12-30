@@ -153,6 +153,16 @@ export function hasXMediaAttachment(
   ).some(isVisible);
 }
 
+/** True while the first editor holds exactly this text, ignoring white space differences. */
+export function hasExactXDraftText(
+  scope: ParentNode,
+  text: string,
+  isVisible: (element: HTMLElement) => boolean,
+): boolean {
+  const compact = (value: string) => normalizeXComposeText(value.replace(/\u200b/gu, ''));
+  return compact(readXEditableText(getXThreadTextarea(scope, 0, isVisible))) === compact(text);
+}
+
 function normalizeXComposeText(value: string | null | undefined): string {
   return (value ?? '').replace(/\s+/g, ' ').trim();
 }

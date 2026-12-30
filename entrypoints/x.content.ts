@@ -30,6 +30,7 @@ import {
   getXThreadAddPostTarget,
   getXThreadTextarea,
   getXThreadTextareas as getExactXThreadTextareas,
+  hasExactXDraftText,
   hasXMediaAttachment,
   readXEditableText,
 } from '../src/adapters/x-compose-dom';
@@ -282,6 +283,7 @@ async function executeXSinglePost(
       );
     }
 
+    const sawAttachment = hasMedia && hasXMediaAttachment(composeRoot, isVisible);
     const currentTextarea = getXThreadTextarea(composeRoot, 0, isVisible);
     if (
       text &&
@@ -337,6 +339,14 @@ async function executeXSinglePost(
     const livePostBtn = pacedSubmit.button;
     if (!livePostBtn) {
       throw new Error(t('runtimePostButtonDisabled'));
+    }
+    // A late character or a cleared editor can change the draft after the
+    // insertion check, so look once more right before the click.
+    if (text && !hasExactXDraftText(composeRoot, text, isVisible)) {
+      throw new Error(t('runtimeTextInjectFailed'));
+    }
+    if (sawAttachment && !hasXMediaAttachment(composeRoot, isVisible)) {
+      throw new Error(t(hasVideo ? 'runtimeXVideoAttachmentLost' : 'runtimeImageAttachFailed'));
     }
 
     const submittedAt = Date.now();

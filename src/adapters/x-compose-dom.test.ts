@@ -8,6 +8,7 @@ import {
   getXThreadAddPostTarget,
   getXThreadTextarea,
   getXThreadTextareas,
+  hasExactXDraftText,
   hasXMediaAttachment,
   readXEditableText,
 } from './x-compose-dom';
@@ -22,6 +23,18 @@ describe('X thread compose DOM selection', () => {
 
     expect(getXThreadTextareas(document, () => true)).toHaveLength(1);
     expect(getXThreadTextarea(document, 1, () => true)?.textContent).toBe('actual');
+  });
+
+  it.each([
+    ['Made it. #last', true],
+    ['Made it. #lastt', false],
+    ['Made it. #las', false],
+    ['Made it.\u00a0#last\u200b', true],
+  ])('compares the whole draft text: %j is %s', (shown, expected) => {
+    document.body.innerHTML = '<div data-testid="tweetTextarea_0" role="textbox" contenteditable="true"></div>';
+    document.querySelector('[role="textbox"]')!.textContent = shown;
+
+    expect(hasExactXDraftText(document, 'Made it.\n#last', () => true)).toBe(expected);
   });
 
   it('uses the X textarea id instead of the current visible array position', () => {

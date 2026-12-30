@@ -254,16 +254,20 @@ async function runXDoubledCharacterSmoke(ctx) {
     window.__tuttiWasDoubled = () => seen.some((value) => value.includes('##'));
   });
   const text = `Try it yourself. #mock ${Date.now()}`;
-  const result = await withTimeout(popupPage.evaluate(async ({ url, text }) => {
+  await popupPage.evaluate(async ({ url, text }) => {
     const tab = (await chrome.tabs.query({})).find((candidate) => candidate.url === url);
-    return await chrome.tabs.sendMessage(tab.id, {
-      type: 'POST_TO_PLATFORM', platform: 'x', text, dryRun: true,
-    });
-  }, { url: page.url(), text }), 60_000, 'X doubled character preview timed out');
+    void chrome.tabs.sendMessage(tab.id, {
+      type: 'POST_TO_PLATFORM', platform: 'x', text, dryRun: false, deadlineAt: Date.now() + 60_000,
+    }).catch(() => {});
+  }, { url: page.url(), text });
+  // The mock never confirms the post, so look at the click instead of the result.
+  await page.waitForFunction(() => window.__tuttiMockXState().submitClicks > 0, null, { timeout: 60_000 })
+    .catch(() => {});
+  await sleep(1_000);
   const state = await page.evaluate(() => ({ ...window.__tuttiMockXState(), doubled: window.__tuttiWasDoubled() }));
   assert(
-    result?.success && state.doubled && state.submitClicks === 0 && state.chunks.join('') === text,
-    `doubled character was not repaired: ${JSON.stringify({ state, result })}`,
+    state.doubled && state.submitClicks === 1 && state.chunks.join('') === text,
+    `doubled character was not repaired and posted once: ${JSON.stringify(state)}`,
   );
   await page.close();
 }
