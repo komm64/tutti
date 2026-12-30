@@ -4,7 +4,9 @@ import type {
   PostResultMessage,
 } from '../src/messages';
 import { TUMBLR_SELECTORS, tumblrAdapter } from '../src/adapters/tumblr';
-import { executePostFlow } from '../src/utils/post-flow';
+import { runComposerEngine, type ComposerDriver } from '../src/utils/composer-engine';
+import { settleTumblrPost } from '../src/utils/tumblr-post-settlement';
+import { t } from '../src/utils/i18n';
 import { sleep, waitForCondition, waitForElement } from '../src/utils/dom';
 import { injectTagList, injectTumblrTextIntoElement } from '../src/utils/image';
 import { extractHashtags } from '../src/utils/hashtags';
@@ -290,146 +292,175 @@ export default defineContentScript({
   }),
 });
 
+interface TumblrComposerContext {
+  sel: typeof TUMBLR_SELECTORS;
+  tumblrText: string;
+  tags: string[];
+  blogName: string | undefined;
+  hasVideo: boolean;
+  postSettleTimeoutMs: number;
+  shouldUseLatestDiff: boolean;
+  preSubmitSnapshot: { ok: boolean; url?: string };
+}
+
+function createTumblrComposerDriver(): ComposerDriver<TumblrComposerContext> {
+  return {
+    platform: 'tumblr',
+    prepare: async ({ text, images, dryRun }) => {
+      const sel = await resolveSelectors('tumblr', TUMBLR_SELECTORS);
+      const tumblrText = mergeStandaloneUrlParagraphs(text);
+      const postingUser = dryRun ? null : await detectTumblrUser();
+      const blogName = postingUser?.slice(1);
+      const hasMedia = !!images?.length;
+      const hasVideo = !!images?.some((image) => image.type.startsWith('video/'));
+      const postSettleTimeoutMs = hasVideo ? 120_000 : hasMedia ? 60_000 : 30_000;
+      const shouldUseLatestDiff = !dryRun && !!blogName;
+      const preSubmitSnapshot = shouldUseLatestDiff && blogName
+        ? await fetchTumblrLatestPostSnapshot(blogName)
+        : { ok: false, url: undefined };
+
+      // v0.4.72: 本文から #hashtag を抽出して Tumblr の tags chip 入力に commit。
+      // Tumblr は tags driven な culture (発見性の主役) なので、 user 入力の
+      // hashtag をきちんと tag field に反映する。 0 個なら空配列 (= user 意図無視で
+      // 勝手に tutti tag を付けるのは anti-user、 v0.4.93〜)。
+      const tags = extractHashtags(tumblrText, { maxCount: 30, maxLen: 140 });
+      if (!dryRun) {
+        try {
+          localStorage.removeItem('tutti:tumblr-latest-post');
+          localStorage.setItem('tutti:tumblr-pending-text-hash', hashCaptureText(tumblrText));
+          if (blogName) localStorage.setItem('tutti:tumblr-pending-blog', blogName);
+          else localStorage.removeItem('tutti:tumblr-pending-blog');
+        } catch { /* ignore storage failures */ }
+      }
+      return {
+        sel,
+        tumblrText,
+        tags,
+        blogName,
+        hasVideo,
+        postSettleTimeoutMs,
+        shouldUseLatestDiff,
+        preSubmitSnapshot,
+      };
+    },
+    buildPostFlowOptions: ({ sel, tumblrText, tags, hasVideo }, { images, dryRun }) => ({
+      prefillsViaUrl: tumblrAdapter.prefillsViaUrl,
+      textareaSelector: sel.textarea,
+      postButtonSelector: sel.postButton,
+      postButtonTexts: ['Post now', 'Post', '投稿', 'Publish', '今すぐ投稿', '投稿する'],
+      fileInputSelector: hasVideo ? sel.fileInput : undefined,
+      dropTargetSelector: sel.dropTarget,
+      // タグなしで投稿時に出る "Post without tags?" ダイアログを自動承認。
+      // Tumblr は A/B で button text が揺れるため、compose 本体の Post button は
+      // executePostFlow 側で除外し、確認 dialog 側の候補を広めに持つ。
+      confirmDialogButtonTexts: [
+        'Post without tags',
+        'Post anyway',
+        'Post',
+        'Publish',
+        'Continue',
+        'タグなしで投稿',
+        'このまま投稿',
+        '投稿',
+        '投稿する',
+        '続行',
+      ],
+      confirmDialogGraceMs: 5000,
+      text: tumblrText,
+      images,
+      postButtonTimeoutMs: 10000,
+      textInjector: injectTumblrTextIntoElement,
+      requireMediaAccepted: hasVideo || undefined,
+      requireMediaPreview: hasVideo || undefined,
+      requireUploadComplete: hasVideo || undefined,
+      allowDisabledPostButtonInPreview: dryRun && hasVideo && !tumblrText.trim(),
+      beforeDropDelayMs: hasVideo ? 500 : undefined,
+      mediaAttachOrder: hasVideo ? ['input', 'drop'] : undefined,
+      beforeSubmit: async () => {
+        // Gutenberg editor は画像 block 追加時に本文 block を re-mount することがある。
+        // drop 前に注入した本文が消えた / 古い本文が混ざった / 重複した場合は
+        // 送信前に置換注入で直す。直らなければ投稿せず失敗させる。
+        const validateCurrentBody = () => validateTumblrBodyText(readTumblrBodyText(sel.textarea), tumblrText, {
+          allowHashtagStripped: tags.length > 0,
+        });
+        const validation = validateCurrentBody();
+        if (tumblrText && !validation.ok) {
+          log.warn(`Tumblr: body validation failed before submit; reinjecting (${validation.error ?? 'unknown'})`);
+          await injectTumblrTextIntoElement(tumblrText, sel.textarea);
+          await waitForCondition(
+            () => validateCurrentBody().ok || null,
+            { timeoutMs: 300, intervalMs: 25 },
+          );
+          const after = validateCurrentBody();
+          if (!after.ok) {
+            throw new Error(after.error ?? 'Tumblr body validation failed');
+          }
+        }
+
+        if (tags.length === 0) {
+          log.info('Tumblr: 抽出 hashtag なし、 tags step skip');
+          return;
+        }
+
+        // tags input は dialog 下部、 lazy-mount される変種もあるので軽く待機
+        const tagEl = await waitForElement<HTMLElement>(sel.tagInput, 3000);
+        if (!tagEl) {
+          throw new Error('Tumblr tags input not found; refusing to submit because the draft contains hashtags.');
+        }
+        try {
+          await injectTagList(tags, sel.tagInput);
+          log.info(`Tumblr: ${tags.length} 個の tag を chip 化`);
+        } catch (e) {
+          throw new Error(`Tumblr tag commit failed: ${e instanceof Error ? e.message : String(e)}`);
+        }
+
+        const afterTags = validateCurrentBody();
+        if (tumblrText && !afterTags.ok) {
+          throw new Error(afterTags.error ?? 'Tumblr body validation failed after tag commit');
+        }
+      },
+      dryRun,
+    }),
+    settle: async (ctx) => {
+      const { sel, tumblrText, postSettleTimeoutMs } = ctx;
+      return await settleTumblrPost({
+        timeoutMs: postSettleTimeoutMs,
+        isComposerOpen: () => !!document.querySelector(sel.textarea),
+        findReceipt: () => {
+          const url = readLatestTumblrCapturedPost(tumblrText)?.url;
+          if (url) log.info(`Tumblr: URL captured via post API response: ${url}`);
+          return url;
+        },
+        findFallbackUrl: () => findTumblrFallbackPostUrl(ctx),
+        onComposerObserved: (closed) => {
+          if (closed) log.info('Tumblr: post confirmed (composer closed)');
+          else log.warn('Tumblr: composer did not close after Post click');
+        },
+        uncertainErrorMessage: t('runtimePostUncertain'),
+      });
+    },
+  };
+}
+
 async function runPost(
   text: string,
   images?: ImageAttachment[],
   dryRun?: boolean,
 ): Promise<PostResultMessage> {
-  const sel = await resolveSelectors('tumblr', TUMBLR_SELECTORS);
-  const tumblrText = mergeStandaloneUrlParagraphs(text);
-  const postingUser = dryRun ? null : await detectTumblrUser();
-  const blogName = postingUser?.slice(1);
-  const hasMedia = !!images?.length;
-  const hasVideo = !!images?.some((image) => image.type.startsWith('video/'));
-  const postSettleTimeoutMs = hasVideo ? 120_000 : hasMedia ? 60_000 : 30_000;
-  const shouldUseLatestDiff = !dryRun && !!blogName;
-  const preSubmitSnapshot = shouldUseLatestDiff && blogName
-    ? await fetchTumblrLatestPostSnapshot(blogName)
-    : { ok: false, url: undefined };
+  return await runComposerEngine(createTumblrComposerDriver(), { text, images, dryRun });
+}
 
-  // v0.4.72: 本文から #hashtag を抽出して Tumblr の tags chip 入力に commit。
-  // Tumblr は tags driven な culture (発見性の主役) なので、 user 入力の
-  // hashtag をきちんと tag field に反映する。 0 個なら空配列 (= user 意図無視で
-  // 勝手に tutti tag を付けるのは anti-user、 v0.4.93〜)。
-  const tags = extractHashtags(tumblrText, { maxCount: 30, maxLen: 140 });
-  if (!dryRun) {
-    try {
-      localStorage.removeItem('tutti:tumblr-latest-post');
-      localStorage.setItem('tutti:tumblr-pending-text-hash', hashCaptureText(tumblrText));
-      if (blogName) localStorage.setItem('tutti:tumblr-pending-blog', blogName);
-      else localStorage.removeItem('tutti:tumblr-pending-blog');
-    } catch { /* ignore storage failures */ }
-  }
-
-  await executePostFlow({
-    prefillsViaUrl: tumblrAdapter.prefillsViaUrl,
-    textareaSelector: sel.textarea,
-    postButtonSelector: sel.postButton,
-    postButtonTexts: ['Post now', 'Post', '投稿', 'Publish', '今すぐ投稿', '投稿する'],
-    fileInputSelector: hasVideo ? sel.fileInput : undefined,
-    dropTargetSelector: sel.dropTarget,
-    // タグなしで投稿時に出る "Post without tags?" ダイアログを自動承認。
-    // Tumblr は A/B で button text が揺れるため、compose 本体の Post button は
-    // executePostFlow 側で除外し、確認 dialog 側の候補を広めに持つ。
-    confirmDialogButtonTexts: [
-      'Post without tags',
-      'Post anyway',
-      'Post',
-      'Publish',
-      'Continue',
-      'タグなしで投稿',
-      'このまま投稿',
-      '投稿',
-      '投稿する',
-      '続行',
-    ],
-    confirmDialogGraceMs: 5000,
-    text: tumblrText,
-    images,
-    postButtonTimeoutMs: 10000,
-    textInjector: injectTumblrTextIntoElement,
-    requireMediaAccepted: hasVideo || undefined,
-    requireMediaPreview: hasVideo || undefined,
-    requireUploadComplete: hasVideo || undefined,
-    allowDisabledPostButtonInPreview: dryRun && hasVideo && !tumblrText.trim(),
-    beforeDropDelayMs: hasVideo ? 500 : undefined,
-    mediaAttachOrder: hasVideo ? ['input', 'drop'] : undefined,
-    beforeSubmit: async () => {
-      // Gutenberg editor は画像 block 追加時に本文 block を re-mount することがある。
-      // drop 前に注入した本文が消えた / 古い本文が混ざった / 重複した場合は
-      // 送信前に置換注入で直す。直らなければ投稿せず失敗させる。
-      const validateCurrentBody = () => validateTumblrBodyText(readTumblrBodyText(sel.textarea), tumblrText, {
-        allowHashtagStripped: tags.length > 0,
-      });
-      const validation = validateCurrentBody();
-      if (tumblrText && !validation.ok) {
-        log.warn(`Tumblr: body validation failed before submit; reinjecting (${validation.error ?? 'unknown'})`);
-        await injectTumblrTextIntoElement(tumblrText, sel.textarea);
-        await waitForCondition(
-          () => validateCurrentBody().ok || null,
-          { timeoutMs: 300, intervalMs: 25 },
-        );
-        const after = validateCurrentBody();
-        if (!after.ok) {
-          throw new Error(after.error ?? 'Tumblr body validation failed');
-        }
-      }
-
-      if (tags.length === 0) {
-        log.info('Tumblr: 抽出 hashtag なし、 tags step skip');
-        return;
-      }
-
-      // tags input は dialog 下部、 lazy-mount される変種もあるので軽く待機
-      const tagEl = await waitForElement<HTMLElement>(sel.tagInput, 3000);
-      if (!tagEl) {
-        throw new Error('Tumblr tags input not found; refusing to submit because the draft contains hashtags.');
-      }
-      try {
-        await injectTagList(tags, sel.tagInput);
-        log.info(`Tumblr: ${tags.length} 個の tag を chip 化`);
-      } catch (e) {
-        throw new Error(`Tumblr tag commit failed: ${e instanceof Error ? e.message : String(e)}`);
-      }
-
-      const afterTags = validateCurrentBody();
-      if (tumblrText && !afterTags.ok) {
-        throw new Error(afterTags.error ?? 'Tumblr body validation failed after tag commit');
-      }
-    },
-    dryRun,
-  });
-
-  let confirmed = !!dryRun;
+async function findTumblrFallbackPostUrl(ctx: TumblrComposerContext): Promise<string | undefined> {
+  const { tumblrText, blogName, postSettleTimeoutMs, shouldUseLatestDiff, preSubmitSnapshot } = ctx;
+  if (!blogName) return undefined;
   let url: string | undefined;
-  if (!dryRun) {
-    confirmed = !!await waitForCondition<boolean>(
-      () => document.querySelector(sel.textarea) ? null : true,
-      { timeoutMs: postSettleTimeoutMs, intervalMs: 300 },
-    );
-    if (confirmed) log.info('Tumblr: post confirmed (composer closed)');
-    if (!confirmed) log.warn('Tumblr: composer did not close after Post click');
-    const captured = readLatestTumblrCapturedPost(tumblrText);
-    if (captured?.url) {
-      url = captured.url;
-      log.info(`Tumblr: URL captured via post API response: ${url}`);
-    } else if (blogName) {
-      if (tumblrText.trim()) {
-        url = await fetchTumblrRecentPostUrl(blogName, tumblrText);
-      }
-      if (!url && shouldUseLatestDiff && preSubmitSnapshot.ok) {
-        url = await fetchTumblrLatestPostUrlAfterSubmit(blogName, preSubmitSnapshot.url, Math.max(30_000, Math.min(postSettleTimeoutMs, 90_000)));
-      }
-    }
+  if (tumblrText.trim()) {
+    url = await fetchTumblrRecentPostUrl(blogName, tumblrText);
   }
-
-  return {
-    type: 'POST_RESULT',
-    platform: 'tumblr',
-    success: true,
-    confirmed,
-    url,
-  };
+  if (!url && shouldUseLatestDiff && preSubmitSnapshot.ok) {
+    url = await fetchTumblrLatestPostUrlAfterSubmit(blogName, preSubmitSnapshot.url, Math.max(30_000, Math.min(postSettleTimeoutMs, 90_000)));
+  }
+  return url;
 }
 
 function readLatestTumblrCapturedPost(text: string) {
