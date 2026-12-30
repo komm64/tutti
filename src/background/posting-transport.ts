@@ -138,7 +138,7 @@ export function createPostingTransport(options: PostingTransportOptions) {
         // or when the page never showed a composer (tutti-issues#154).
         const mediaNotHandedOver = error instanceof PageLoadTimeoutError ||
           flow?.failedStep === PREVIOUS_POST_RUNNING_STEP ||
-          composerNeverAppeared(flow);
+          composerNeverAppeared(adapter.id, flow);
         if (rawImages?.length && !mediaNotHandedOver) {
           log.warn(
             `${adapter.id}: media attempt "${attempt.label}" failed ` +
@@ -413,7 +413,7 @@ export function createPostingTransport(options: PostingTransportOptions) {
       const preserveFailedMediaCompose =
         autoPost &&
         rawImages?.length &&
-        !composerNeverAppeared(failedFlow);
+        !composerNeverAppeared(adapter.id, failedFlow);
       if (
         typeof createdAttemptTabId === 'number' &&
         response?.flow?.submitReached !== true &&
@@ -444,15 +444,19 @@ export function createPostingTransport(options: PostingTransportOptions) {
   return { postSingleChunkWithRetry };
 }
 
+const MEDIA_FREE_PREPARE: ReadonlySet<PlatformId> = new Set(['mastodon']);
+
 /**
  * The shared post flow looks for the composer before it touches any media.
- * Bluesky and Threads attach media in steps of their own before that flow;
- * those steps ("prepare-composer") must stay out of this list.
+ * Bluesky and Threads attach media in steps of their own before that flow, so
+ * "prepare-composer" only counts for networks whose prepare step touches none.
  * The login step is only recorded when an account name is remembered.
  */
-function composerNeverAppeared(flow?: PostFlowTrace): boolean {
-  return flow?.failedStep === 'verify-compose' &&
-    [undefined, 'preflight', 'verify-login'].includes(flow.lastCompletedStep);
+function composerNeverAppeared(platform: PlatformId, flow?: PostFlowTrace): boolean {
+  return flow?.failedStep === 'verify-compose' && (
+    [undefined, 'preflight', 'verify-login'].includes(flow.lastCompletedStep) ||
+    (flow.lastCompletedStep === 'prepare-composer' && MEDIA_FREE_PREPARE.has(platform))
+  );
 }
 
 export function resolveApiPostOutcome(

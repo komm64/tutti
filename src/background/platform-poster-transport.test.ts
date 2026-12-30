@@ -679,18 +679,19 @@ describe('platform poster transport boundaries', () => {
 
   // tutti-issues#154: nothing was uploaded yet, so a fresh page is safe.
   it.each([
-    ['retries', 'verify-compose', 'verify-login', 2],
-    ['retries', 'verify-compose', undefined, 2],
-    ['does not retry', 'verify-compose', 'verify-media', 1],
-    ['does not retry', 'verify-compose', 'prepare-composer', 1],
-    ['does not retry', 'attach-media', 'verify-compose', 1],
+    ['retries', 'mastodon', 'verify-compose', 'verify-login', 2],
+    ['retries', 'mastodon', 'verify-compose', undefined, 2],
+    ['retries', 'mastodon', 'verify-compose', 'prepare-composer', 2],
+    ['does not retry', 'mastodon', 'verify-compose', 'verify-media', 1],
+    ['does not retry', 'threads', 'verify-compose', 'prepare-composer', 1],
+    ['does not retry', 'mastodon', 'attach-media', 'verify-compose', 1],
   ] as const)(
-    '%s an image post that failed at %s after %s',
-    async (_label, failedStep, lastCompletedStep, opened) => {
-      mocks.resolveAdapter.mockResolvedValue(adapter('mastodon'));
+    '%s a %s image post that failed at %s after %s',
+    async (_label, platform, failedStep, lastCompletedStep, opened) => {
+      mocks.resolveAdapter.mockResolvedValue(adapter(platform));
       mocks.sendPostMessageWhenReady.mockResolvedValueOnce({
         type: 'POST_RESULT',
-        platform: 'mastodon',
+        platform,
         success: false,
         flow: { mode: 'post', submitReached: false, lastCompletedStep, failedStep },
         error: 'failed',
@@ -706,7 +707,7 @@ describe('platform poster transport boundaries', () => {
       }
 
       const result = await createPoster().postToPlatform(
-        'mastodon', '', [{ name: 'a.png', type: 'image/png', data: 'AA==' }],
+        platform, '', [{ name: 'a.png', type: 'image/png', data: 'AA==' }],
         undefined, undefined, true,
       );
 
