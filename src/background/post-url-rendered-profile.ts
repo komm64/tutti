@@ -29,8 +29,8 @@ export function buildExpectedRenderedProfileUrl(
   return undefined;
 }
 
-// Threads shows post times at one-second resolution from its own clock.
-const THREADS_TIMESTAMP_SKEW_MS = 30_000;
+// Networks stamp posts with their own clock (Threads at one-second resolution).
+const TIMESTAMP_SKEW_MS = 30_000;
 
 /**
  * Runs in the profile page. Returns the newest post by `handle` whose
@@ -155,7 +155,7 @@ export async function captureRenderedProfilePostUrl(
       const timed = await browser.scripting.executeScript({
         target: { tabId: tab.id },
         func: findThreadsPostAfterInPage,
-        args: [decodeURIComponent(handle), minCapturedAt - THREADS_TIMESTAMP_SKEW_MS, 20_000],
+        args: [decodeURIComponent(handle), minCapturedAt - TIMESTAMP_SKEW_MS, 20_000],
         world: 'MAIN',
       });
       const timedUrl = timed?.[0]?.result;
@@ -168,8 +168,15 @@ export async function captureRenderedProfilePostUrl(
     }
     const results = await browser.scripting.executeScript({
       target: { tabId: tab.id },
-      func: async (platformName: string, targetText: string) => {
+      func: async (platformName: string, targetText: string, minTimeMs: number | null) => {
         const normalize = (value: string): string => value.replace(/\s+/g, ' ').trim();
+        // An X status ID holds its creation time. An older post with the same
+        // text is not the one just submitted.
+        const isNewEnoughXStatus = (href: string): boolean => {
+          const id = href.match(/\/[^/]+\/status\/(\d+)/)?.[1];
+          if (!id) return false;
+          return minTimeMs === null || Number(BigInt(id) >> 22n) + 1288834974657 >= minTimeMs;
+        };
         const deadline = Date.now() + 20_000;
         while (Date.now() < deadline) {
           const links = Array.from(document.querySelectorAll<HTMLAnchorElement>('a[href]'))
@@ -178,7 +185,7 @@ export async function captureRenderedProfilePostUrl(
               return platformName === 'threads'
                 ? /\/@[^/]+\/post\/[\w-]+/.test(href)
                 : platformName === 'x'
-                  ? /\/[^/]+\/status\/\d+/.test(href)
+                  ? isNewEnoughXStatus(href)
                   : platformName === 'tumblr'
                     ? /tumblr\.com\/(?:[^/]+\/\d+|blog\/[^/]+\/\d+)(?:\/|$)/.test(href)
                     : platformName === 'pixiv'
@@ -207,7 +214,7 @@ export async function captureRenderedProfilePostUrl(
         }
         return undefined;
       },
-      args: [platform, target],
+      args: [platform, target, typeof minCapturedAt === 'number' ? minCapturedAt - TIMESTAMP_SKEW_MS : null],
       world: 'MAIN',
     });
     const url = results?.[0]?.result;
