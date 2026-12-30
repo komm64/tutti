@@ -205,6 +205,7 @@ async function verifyViaDomTab(
       try {
         resp = await browser.tabs.sendMessage(tabId, { type: 'VERIFY_POST_DOM' }) as typeof resp;
         if (resp?.type !== 'VERIFY_POST_DOM_RESULT') continue;
+        if (isBlankPage(resp)) continue;
         const desc = resp.ogDescription ?? '';
         const img = resp.ogImage ?? '';
         // public OG が一部だけ残る SNS がある。DOM fallback では body も結合し、
@@ -235,6 +236,7 @@ async function verifyViaDomTab(
     if (!resp || resp.type !== 'VERIFY_POST_DOM_RESULT') {
       return { verified: false, issues: [{ kind: 'verify-error', message: 'verify tab content script 未応答', severity: 'warn' }] };
     }
+    log.warn(`${platform}: verify tab stayed blank; the post could not be checked`);
     return { verified: false, issues: [{ kind: 'verify-error', message: 'verify tab DOM 取得失敗', severity: 'warn' }] };
   } catch (e) {
     return { verified: false, issues: [{ kind: 'verify-error', message: `verify tab 例外: ${e instanceof Error ? e.message : String(e)}`, severity: 'warn' }] };
@@ -243,4 +245,10 @@ async function verifyViaDomTab(
       try { await browser.tabs.remove(verifyTab.id); } catch { /* ignore */ }
     }
   }
+}
+
+/** A page that shows nothing yet says nothing about the post (tutti-issues#162). */
+function isBlankPage(page: VerifyPostDomResult): boolean {
+  return !page.bodyExcerpt?.trim() && !page.ogDescription?.trim() && !page.ogImage &&
+    !page.hasImage && !page.hasVideo;
 }

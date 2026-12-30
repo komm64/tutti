@@ -20,7 +20,10 @@ import {
 } from '../utils/post-verify-og';
 import type { VerifyExpectation, VerifyResult } from '../utils/post-verify';
 import type { PlatformId } from '../types/platform';
+import type { PostResultMessage } from '../messages';
 import { runVerify } from './platform-strategies';
+import { attachVerifyResult } from './post-confirmation';
+import { downgradeHardVerifyFailures } from './post-result-policy';
 
 const mocks = vi.hoisted(() => {
   const ok = (): VerifyResult => ({ verified: true, issues: [] });
@@ -133,6 +136,49 @@ describe('verification strategy routing', () => {
     await expect(pending).resolves.toMatchObject({ verified: true });
     expect(create).toHaveBeenCalledOnce();
     expect(sendMessage).toHaveBeenCalledOnce();
+    expect(remove).toHaveBeenCalledWith(42);
+  });
+
+  // tutti-issues#162: the tab opened for the check never showed anything.
+  const blankPage = { ogDescription: '', ogImage: '', hasImage: false, hasVideo: false, bodyExcerpt: ' \n' };
+  const loadedPage = {
+    ...blankPage,
+    bodyExcerpt: 'hello world',
+    ogImage: 'https://pbs.twimg.com/profile_images/1/a.jpg',
+  };
+  it.each([
+    ['a page that stayed blank', [blankPage], true, 'verify-error'],
+    ['a loaded page without the image', [loadedPage], false, 'image-missing'],
+    ['a loaded page that went blank later', [loadedPage, blankPage], false, 'image-missing'],
+  ] as const)('judges %s', async (_label, pages, success, issue) => {
+    vi.useFakeTimers();
+    vi.mocked(verifyViaOg).mockResolvedValueOnce({
+      verified: true,
+      issues: [{ kind: 'caption-missing', message: 'missing', severity: 'error' }],
+    });
+    let answers = 0;
+    const remove = vi.fn(async () => undefined);
+    vi.stubGlobal('browser', { tabs: {
+      create: vi.fn(async () => ({ id: 42 })),
+      sendMessage: vi.fn(async () => ({
+        type: 'VERIFY_POST_DOM_RESULT', ...pages[Math.min(answers++, pages.length - 1)],
+      })),
+      remove,
+    } });
+    const url = 'https://x.com/mock/status/1';
+    const result: PostResultMessage = {
+      type: 'POST_RESULT', platform: 'x', success: true, confirmed: true, url,
+    };
+
+    const pending = attachVerifyResult(
+      result, 'x', url, ['hello world'], 'hello world',
+      [{ name: 'a.png', type: 'image/png', data: 'AA==' }],
+    );
+    await vi.runAllTimersAsync();
+    await pending;
+
+    expect(downgradeHardVerifyFailures(result)).toMatchObject({ success, url });
+    expect(result.verify?.issues.map(({ kind }) => kind)).toContain(issue);
     expect(remove).toHaveBeenCalledWith(42);
   });
 
