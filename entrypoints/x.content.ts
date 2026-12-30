@@ -30,6 +30,8 @@ import {
   getXThreadAddPostTarget,
   getXThreadTextarea,
   getXThreadTextareas as getExactXThreadTextareas,
+  hasExactXDraftText,
+  hasXDraftAttachment,
   hasXMediaAttachment,
   readXEditableText,
 } from '../src/adapters/x-compose-dom';
@@ -282,6 +284,7 @@ async function executeXSinglePost(
       );
     }
 
+    const sawAttachment = hasMedia && hasXDraftAttachment(composeRoot, isVisible);
     const currentTextarea = getXThreadTextarea(composeRoot, 0, isVisible);
     if (
       text &&
@@ -338,10 +341,27 @@ async function executeXSinglePost(
     if (!livePostBtn) {
       throw new Error(t('runtimePostButtonDisabled'));
     }
+    // A late character or a cleared editor can change the draft after the
+    // insertion check, so look once more right before the click. X may be
+    // replacing the editor or preview at this moment, so allow it 2 seconds.
+    const checkedRoot = composeRoot;
+    const textIsExact = () => !text || hasExactXDraftText(checkedRoot, text, isVisible);
+    const draftIsIntact = await waitForCondition(
+      () => textIsExact() && (!sawAttachment || hasXDraftAttachment(checkedRoot, isVisible)),
+      { timeoutMs: 2_000, intervalMs: 100 },
+    );
+    if (!draftIsIntact) {
+      if (!textIsExact()) throw new Error(t('runtimeTextInjectFailed'));
+      throw new Error(t(hasVideo ? 'runtimeXVideoAttachmentLost' : 'runtimeImageAttachFailed'));
+    }
 
     const submittedAt = Date.now();
     markPostSubmissionStarted(submittedAt);
-    await clickElementMarkedInMainWorld(livePostBtn, 'tutti-x-post', false);
+    await clickElementMarkedInMainWorld(
+      findXSinglePostButton(composeRoot) ?? livePostBtn,
+      'tutti-x-post',
+      false,
+    );
     return submittedAt;
   } finally {
     unmarkXComposeRoot(composeRoot, rootMarker);
@@ -663,7 +683,19 @@ async function injectTextWithRetry(
 ): Promise<void> {
   const expectedPrefix = expectedSnippet.slice(0, 20).trim();
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    await injectTextIntoElement(text, selector);
+    try {
+      await injectTextIntoElement(text, selector);
+    } catch (e) {
+      // The next attempt resumes from a correct prefix or clears wrong text
+      // first, as for thread chunks (tutti-issues#153).
+      if (attempt >= maxAttempts) throw e;
+      log.warn(
+        `X: text inject attempt ${attempt}/${maxAttempts} failed ` +
+        `(${e instanceof Error ? e.message : String(e)}), retrying`,
+      );
+      await sleep(250 + attempt * 150);
+      continue;
+    }
     await waitForStableEditableText(selector, expectedSnippet, {
       timeoutMs: 500 + attempt * 200,
       quietMs: 125,

@@ -4,7 +4,8 @@
  * This launches a fresh Chromium profile with the built MV3 extension loaded,
  * sends every connection of that browser to a local mock server (Playwright
  * routing misses tabs that the extension opens), then exercises:
- *   1. X popup/background/content thread preview via chrome.runtime.sendMessage
+ *   1. X popup/background/content thread preview via chrome.runtime.sendMessage,
+ *      and a single post whose hashtag character lands twice on the first try
  *   2. Options API credential editor rendering
  *   3. X popup UI preview submission
  *   4. Mastodon executePostFlow preview
@@ -105,6 +106,7 @@ try {
   await ensureMockXComposePage(context);
 
   await runRuntimePreviewSmoke(context, popupPage);
+  await runXDoubledCharacterSmoke(context);
   await runOptionsCredentialEditorSmoke(context, extensionId);
   await runPopupPreviewSmoke(context, extensionId);
   await runMastodonSimplePreviewSmoke(context, popupPage);
@@ -254,6 +256,43 @@ async function runRuntimePreviewSmoke(ctx, page) {
   assert(bgState.postingState.results[0]?.preview === true, `background retained non-preview result: ${JSON.stringify(bgState)}`);
 
   await page.evaluate(() => chrome.runtime.sendMessage({ type: 'CLEAR_POSTING_STATE' }));
+}
+
+/** tutti-issues#153: one doubled "#" must be repaired, not end the post. */
+async function runXDoubledCharacterSmoke(ctx) {
+  console.log('[mock-smoke] X doubled character smoke');
+  const page = await ctx.newPage();
+  await page.goto('https://x.com/compose/post?doubled', { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => {
+    let doubled = false;
+    document.addEventListener('input', (event) => {
+      if (doubled || event.data !== '#') return;
+      doubled = true;
+      // Chrome refuses an execCommand inside another one, so wait for this one to end.
+      setTimeout(() => document.execCommand('insertText', false, '#'));
+    }, true);
+    const seen = [];
+    new MutationObserver(() => seen.push(window.__tuttiMockXState().chunks.join('')))
+      .observe(document.body, { childList: true, characterData: true, subtree: true });
+    window.__tuttiWasDoubled = () => seen.some((value) => value.includes('##'));
+  });
+  const text = `Try it yourself. #mock ${Date.now()}`;
+  await popupPage.evaluate(async ({ url, text }) => {
+    const tab = (await chrome.tabs.query({})).find((candidate) => candidate.url === url);
+    void chrome.tabs.sendMessage(tab.id, {
+      type: 'POST_TO_PLATFORM', platform: 'x', text, dryRun: false, deadlineAt: Date.now() + 60_000,
+    }).catch(() => {});
+  }, { url: page.url(), text });
+  // The mock never confirms the post, so look at the click instead of the result.
+  await page.waitForFunction(() => window.__tuttiMockXState().submitClicks > 0, null, { timeout: 60_000 })
+    .catch(() => {});
+  await sleep(1_000);
+  const state = await page.evaluate(() => ({ ...window.__tuttiMockXState(), doubled: window.__tuttiWasDoubled() }));
+  assert(
+    state.doubled && state.submitClicks === 1 && state.chunks.join('') === text,
+    `doubled character was not repaired and posted once: ${JSON.stringify(state)}`,
+  );
+  await page.close();
 }
 
 async function runOptionsCredentialEditorSmoke(ctx, extensionId) {
