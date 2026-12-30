@@ -680,6 +680,7 @@ describe('platform poster transport boundaries', () => {
   // tutti-issues#154: nothing was uploaded yet, so a fresh page is safe.
   it.each([
     ['retries', 'verify-compose', 'verify-login', 2],
+    ['retries', 'verify-compose', undefined, 2],
     ['does not retry', 'verify-compose', 'verify-media', 1],
     ['does not retry', 'attach-media', 'verify-compose', 1],
   ] as const)(

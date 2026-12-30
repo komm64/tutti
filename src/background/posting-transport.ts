@@ -444,9 +444,13 @@ export function createPostingTransport(options: PostingTransportOptions) {
   return { postSingleChunkWithRetry };
 }
 
-/** The shared post flow looks for the composer before it touches any media. */
+/**
+ * The shared post flow looks for the composer before it touches any media.
+ * The login step is only recorded when an account name is remembered.
+ */
 function composerNeverAppeared(flow?: PostFlowTrace): boolean {
-  return flow?.failedStep === 'verify-compose' && flow.lastCompletedStep === 'verify-login';
+  return flow?.failedStep === 'verify-compose' &&
+    [undefined, 'preflight', 'verify-login'].includes(flow.lastCompletedStep);
 }
 
 export function resolveApiPostOutcome(
