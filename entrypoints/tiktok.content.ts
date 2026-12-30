@@ -7,6 +7,7 @@ import { TIKTOK_SELECTORS, buildTikTokCaption, tiktokAdapter } from '../src/adap
 import { executeMultiStepFlow, type Step } from '../src/utils/step-runner';
 import { injectImages, injectTextIntoElement } from '../src/utils/image';
 import { waitForCondition, waitForElement } from '../src/utils/dom';
+import { hashCaptureText } from '../src/utils/post-capture-record';
 import { waitForPostUrl } from '../src/utils/url-capture';
 import { resolveSelectors } from '../src/utils/selector-overrides';
 import { bootstrapContentScript } from '../src/utils/content-script-bootstrap';
@@ -118,6 +119,14 @@ async function runPost(
       settleMs: 500,
       waitAfterAction: async () => {},
     },
+    {
+      // Last, so that the page has had time to show the signed-in account.
+      name: 'remember-post',
+      action: async () => {
+        if (!dryRun) rememberPostForCapture(text);
+      },
+      waitAfterAction: async () => {},
+    },
   ];
 
   await executeMultiStepFlow({
@@ -166,6 +175,20 @@ async function runPost(
     success: true,
     url,
   };
+}
+
+/**
+ * inject-helper builds the post URL from TikTok's answer to the create request.
+ * That answer may hold only an ID, so it needs the account name from here.
+ */
+function rememberPostForCapture(text: string): void {
+  const username = detectTikTokUser()?.match(/^@([\w.-]+)$/)?.[1];
+  try {
+    localStorage.removeItem('tutti:tiktok-latest-post');
+    localStorage.setItem('tutti:tiktok-pending-text-hash', hashCaptureText(text));
+    if (username) localStorage.setItem('tutti:tiktok-pending-user', username);
+    else localStorage.removeItem('tutti:tiktok-pending-user');
+  } catch { /* the Studio post list remains */ }
 }
 
 async function setTikTokCaption(
