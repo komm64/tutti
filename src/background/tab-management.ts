@@ -201,6 +201,7 @@ async function wasServedRateLimited(tabId: number | undefined): Promise<boolean>
   try {
     const [injection] = await browser.scripting.executeScript({
       target: { tabId },
+      injectImmediately: true, // do not wait for a tab that is stuck loading
       func: () => (
         performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
       )?.responseStatus === 429,
