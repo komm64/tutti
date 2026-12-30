@@ -245,11 +245,15 @@ async function runXDoubledCharacterSmoke(ctx) {
     document.addEventListener('input', (event) => {
       if (doubled || event.data !== '#') return;
       doubled = true;
-      document.execCommand('insertText', false, '#');
+      // Chrome refuses an execCommand inside another one, so wait for this one to end.
+      setTimeout(() => document.execCommand('insertText', false, '#'));
     }, true);
-    window.__tuttiWasDoubled = () => doubled;
+    const seen = [];
+    new MutationObserver(() => seen.push(window.__tuttiMockXState().chunks.join('')))
+      .observe(document.body, { childList: true, characterData: true, subtree: true });
+    window.__tuttiWasDoubled = () => seen.some((value) => value.includes('##'));
   });
-  const text = `Try it yourself.\n\n#mock ${Date.now()}`;
+  const text = `Try it yourself. #mock ${Date.now()}`;
   const result = await withTimeout(popupPage.evaluate(async ({ url, text }) => {
     const tab = (await chrome.tabs.query({})).find((candidate) => candidate.url === url);
     return await chrome.tabs.sendMessage(tab.id, {
