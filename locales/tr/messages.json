@@ -194,7 +194,7 @@
   "uiLanguageHint": { "message": "Tarayıcının dilini yalnızca Tutti'nin kendi UI'si için geçersiz kılar." },
   "runtimePixivSecurityPrompt": { "message": "Tutti: $PLATFORM$ sekmesindeki CAPTCHA doğrulamasını tamamlayın. Gönderim otomatik olarak devam edecek.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "runtimePixivSecurityResuming": { "message": "Güvenlik kontrolü tamamlandı. Gönderiliyor..." },
-  "runtimePixivSecurityTimeout": { "message": "Pixiv: güvenlik kontrolü 5 dakika içinde tamamlanmadı" },
+  "runtimePixivSecurityTimeout": { "message": "Pixiv: güvenlik kontrolü zamanında tamamlanmadı" },
   "userActionRequiredNotifyTitle": { "message": "Tutti işleminizi bekliyor" },
   "userActionRequiredCaptcha": { "message": "$PLATFORM$ sekmesindeki CAPTCHA doğrulamasını tamamlayın. Gönderim otomatik olarak devam edecek.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "$PLATFORM$ sekmesindeki onayı tamamlayın. Gönderim otomatik olarak devam edecek.", "placeholders": { "PLATFORM": { "content": "$1" } } },

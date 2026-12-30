@@ -194,7 +194,7 @@
   "uiLanguageHint": { "message": "Zastępuje lokalizację przeglądarki tylko dla UI Tutti." },
   "runtimePixivSecurityPrompt": { "message": "Tutti: Ukończ CAPTCHA na karcie $PLATFORM$. Publikowanie zostanie automatycznie wznowione.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "runtimePixivSecurityResuming": { "message": "Kontrola bezpieczeństwa zakończona. Publikowanie..." },
-  "runtimePixivSecurityTimeout": { "message": "Pixiv: kontrola bezpieczeństwa nie została ukończona w ciągu 5 minut" },
+  "runtimePixivSecurityTimeout": { "message": "Pixiv: kontrola bezpieczeństwa nie została ukończona na czas" },
   "userActionRequiredNotifyTitle": { "message": "Tutti wymaga Twojego działania" },
   "userActionRequiredCaptcha": { "message": "Ukończ CAPTCHA na karcie $PLATFORM$. Publikowanie zostanie automatycznie wznowione.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "Ukończ potwierdzenie na karcie $PLATFORM$. Publikowanie zostanie automatycznie wznowione.", "placeholders": { "PLATFORM": { "content": "$1" } } },

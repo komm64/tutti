@@ -19,6 +19,9 @@ export type UserActionCategory =
 
 export type PostFlowStep = string;
 
+/** The page refused a new run because an earlier real post still runs in it. */
+export const PREVIOUS_POST_RUNNING_STEP: PostFlowStep = 'previous-post-running';
+
 export interface PostStageTiming {
   step: PostFlowStep;
   durationMs: number;

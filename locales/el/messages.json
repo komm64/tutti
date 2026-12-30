@@ -194,7 +194,7 @@
   "uiLanguageHint": { "message": "Παρακάμπτει τη γλώσσα του προγράμματος περιήγησης μόνο για το UI του Tutti." },
   "runtimePixivSecurityPrompt": { "message": "Tutti: Ολοκληρώστε το CAPTCHA στην καρτέλα $PLATFORM$. Η δημοσίευση θα συνεχιστεί αυτόματα.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "runtimePixivSecurityResuming": { "message": "Ο έλεγχος ασφαλείας ολοκληρώθηκε. Δημοσίευση..." },
-  "runtimePixivSecurityTimeout": { "message": "Pixiv: ο έλεγχος ασφαλείας δεν ολοκληρώθηκε εντός 5 λεπτών" },
+  "runtimePixivSecurityTimeout": { "message": "Pixiv: ο έλεγχος ασφαλείας δεν ολοκληρώθηκε εγκαίρως" },
   "userActionRequiredNotifyTitle": { "message": "Το Tutti χρειάζεται την ενέργειά σας" },
   "userActionRequiredCaptcha": { "message": "Ολοκληρώστε το CAPTCHA στην καρτέλα $PLATFORM$. Η δημοσίευση θα συνεχιστεί αυτόματα.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "Ολοκληρώστε την επιβεβαίωση στην καρτέλα $PLATFORM$. Η δημοσίευση θα συνεχιστεί αυτόματα.", "placeholders": { "PLATFORM": { "content": "$1" } } },

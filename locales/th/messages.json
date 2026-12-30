@@ -194,7 +194,7 @@
   "uiLanguageHint": { "message": "แทนที่ภาษาของเบราว์เซอร์เฉพาะสำหรับ UI ของ Tutti เท่านั้น" },
   "runtimePixivSecurityPrompt": { "message": "Tutti: ทำ CAPTCHA ในแท็บ $PLATFORM$ ให้เสร็จ การโพสต์จะดำเนินต่อโดยอัตโนมัติ", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "runtimePixivSecurityResuming": { "message": "ตรวจสอบความปลอดภัยเสร็จแล้ว กำลังโพสต์..." },
-  "runtimePixivSecurityTimeout": { "message": "Pixiv: การตรวจสอบความปลอดภัยไม่เสร็จภายใน 5 นาที" },
+  "runtimePixivSecurityTimeout": { "message": "Pixiv: การตรวจสอบความปลอดภัยไม่เสร็จภายในเวลาที่กำหนด" },
   "userActionRequiredNotifyTitle": { "message": "Tutti ต้องการให้คุณดำเนินการ" },
   "userActionRequiredCaptcha": { "message": "ทำ CAPTCHA ในแท็บ $PLATFORM$ ให้เสร็จ การโพสต์จะดำเนินต่อโดยอัตโนมัติ", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "ดำเนินการยืนยันในแท็บ $PLATFORM$ ให้เสร็จ การโพสต์จะดำเนินต่อโดยอัตโนมัติ", "placeholders": { "PLATFORM": { "content": "$1" } } },

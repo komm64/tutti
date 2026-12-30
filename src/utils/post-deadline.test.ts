@@ -19,6 +19,7 @@ import {
   markPostSubmissionStarted,
   resetPostSubmissionState,
 } from './post-submission-state';
+import { waitForUserAction } from './user-action-wait';
 import { clickElementWithPacing } from './web-action-pacing';
 
 const originalBrowser = (globalThis as { browser?: object }).browser;
@@ -128,6 +129,21 @@ describe('page work after the post deadline', () => {
 
     expect(clicked).not.toHaveBeenCalled();
     expect(posted).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['resumes when the user finishes in time', 60_000, 20_000, true],
+    ['gives up at the deadline, not at the longer wait', 10_000, 20_000, false],
+  ])('user action: %s', async (_label, budgetMs, doneAfterMs, resumed) => {
+    const startedAt = Date.now();
+    resetPostSubmissionState(startedAt + budgetMs);
+    let endedAt = 0;
+    const waiting = waitForUserAction(() => Date.now() - startedAt >= doneAfterMs, 300_000)
+      .finally(() => { endedAt = Date.now(); });
+    await vi.advanceTimersByTimeAsync(300_000);
+
+    expect(await waiting).toBe(resumed);
+    expect(endedAt - startedAt).toBeLessThanOrEqual(Math.min(budgetMs, doneAfterMs) + 1_000);
   });
 
   it('does not accept a confirmation dialog after the deadline', async () => {

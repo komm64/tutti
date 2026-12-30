@@ -194,7 +194,7 @@
   "uiLanguageHint": { "message": "브라우저의 로케일을 Tutti 자체 UI에 대해서만 재정의합니다. popup, side panel, 옵션 페이지에만 영향을 미치며 각 SNS 자체에는 영향을 주지 않습니다." },
   "runtimePixivSecurityPrompt": { "message": "Tutti: $PLATFORM$ 탭에서 CAPTCHA를 완료하세요. 완료되면 게시가 자동으로 재개됩니다.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "runtimePixivSecurityResuming": { "message": "보안 확인 완료. 게시 중..." },
-  "runtimePixivSecurityTimeout": { "message": "Pixiv: 5분 이내에 보안 확인이 완료되지 않았습니다" },
+  "runtimePixivSecurityTimeout": { "message": "Pixiv: 제한 시간 내에 보안 확인이 완료되지 않았습니다" },
   "userActionRequiredNotifyTitle": { "message": "Tutti: 사용자 작업이 필요합니다" },
   "userActionRequiredCaptcha": { "message": "$PLATFORM$ 탭에서 CAPTCHA를 완료하세요. 완료되면 게시가 자동으로 재개됩니다.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "$PLATFORM$ 탭에서 확인 작업을 완료하세요. 완료되면 게시가 자동으로 재개됩니다.", "placeholders": { "PLATFORM": { "content": "$1" } } },

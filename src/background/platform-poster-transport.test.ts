@@ -631,6 +631,52 @@ describe('platform poster transport boundaries', () => {
     expect(mocks.tryApiPath.mock.calls[0]?.at(-1)).toBe(cancellation.signal);
   });
 
+  it('does not open a composer when the API lookup ends after the cancel', async () => {
+    mocks.resolveAdapter.mockResolvedValue(adapter('mastodon'));
+    const cancellation = new AbortController();
+    mocks.tryApiPath.mockImplementation(async () => {
+      cancellation.abort(new Error('cancelled'));
+      return 'no-credentials';
+    });
+
+    const result = await createPoster().postToPlatform(
+      'mastodon', 'hello', undefined, undefined, undefined, true,
+      { signal: cancellation.signal },
+    );
+
+    expect(result).toMatchObject({ success: false, error: 'cancelled' });
+    expect(mocks.openOrFocusTab).not.toHaveBeenCalled();
+  });
+
+  it('moves an image preview to a fresh tab when an earlier post still runs in the page', async () => {
+    mocks.resolveAdapter.mockResolvedValue(adapter('mastodon'));
+    mocks.sendPostMessageWhenReady
+      .mockResolvedValueOnce({
+        type: 'POST_RESULT',
+        platform: 'mastodon',
+        success: false,
+        flow: { mode: 'preview', submitReached: false, failedStep: 'previous-post-running' },
+        error: 'busy',
+      } satisfies PostResultMessage)
+      .mockResolvedValueOnce({
+        type: 'POST_RESULT',
+        platform: 'mastodon',
+        success: true,
+      } satisfies PostResultMessage);
+
+    const result = await createPoster().postToPlatform(
+      'mastodon', 'hello', [{ name: 'a.png', type: 'image/png', data: 'AA==' }],
+      undefined, undefined, false,
+    );
+
+    expect(result).toMatchObject({ success: true });
+    expect(mocks.openOrFocusTab).toHaveBeenCalledTimes(2);
+    expect(mocks.openOrFocusTab).toHaveBeenLastCalledWith(
+      expect.anything(), expect.anything(), expect.anything(),
+      expect.objectContaining({ reuseExistingTab: false }),
+    );
+  });
+
   it('closes a failed text-only preview tab before opening the retry', async () => {
     const x = adapter('x');
     mocks.resolveAdapter.mockResolvedValue(x);

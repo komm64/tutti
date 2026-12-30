@@ -194,7 +194,7 @@
   "uiLanguageHint": { "message": "Sovrascrive la lingua del browser solo per l'UI di Tutti. Influenza solo popup, side panel e opzioni; non influenza i social network." },
   "runtimePixivSecurityPrompt": { "message": "Tutti: Completa il CAPTCHA nella scheda $PLATFORM$. La pubblicazione riprenderà automaticamente.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "runtimePixivSecurityResuming": { "message": "Controllo di sicurezza completato. Pubblicazione..." },
-  "runtimePixivSecurityTimeout": { "message": "Pixiv: il controllo di sicurezza non è stato completato entro 5 minuti" },
+  "runtimePixivSecurityTimeout": { "message": "Pixiv: il controllo di sicurezza non è stato completato in tempo" },
   "userActionRequiredNotifyTitle": { "message": "Tutti richiede il tuo intervento" },
   "userActionRequiredCaptcha": { "message": "Completa il CAPTCHA nella scheda $PLATFORM$. La pubblicazione riprenderà automaticamente.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "Completa la conferma nella scheda $PLATFORM$. La pubblicazione riprenderà automaticamente.", "placeholders": { "PLATFORM": { "content": "$1" } } },

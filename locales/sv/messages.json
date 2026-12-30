@@ -194,7 +194,7 @@
   "uiLanguageHint": { "message": "Åsidosätter webbläsarens lokalisering endast för Tuttis egen UI." },
   "runtimePixivSecurityPrompt": { "message": "Tutti: Slutför CAPTCHA i fliken $PLATFORM$. Publiceringen fortsätter automatiskt.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "runtimePixivSecurityResuming": { "message": "Säkerhetskontrollen är klar. Publicerar..." },
-  "runtimePixivSecurityTimeout": { "message": "Pixiv: säkerhetskontrollen slutfördes inte inom 5 minuter" },
+  "runtimePixivSecurityTimeout": { "message": "Pixiv: säkerhetskontrollen slutfördes inte i tid" },
   "userActionRequiredNotifyTitle": { "message": "Tutti behöver din åtgärd" },
   "userActionRequiredCaptcha": { "message": "Slutför CAPTCHA i fliken $PLATFORM$. Publiceringen fortsätter automatiskt.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "Slutför bekräftelsen i fliken $PLATFORM$. Publiceringen fortsätter automatiskt.", "placeholders": { "PLATFORM": { "content": "$1" } } },

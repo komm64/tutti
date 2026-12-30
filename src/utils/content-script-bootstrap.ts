@@ -34,6 +34,7 @@ import type {
   PlatformId,
   PostResultMessage,
 } from '../messages';
+import { PREVIOUS_POST_RUNNING_STEP } from '../messages/posting';
 import { initLogLevelFromSettings, log } from './logger';
 import { buildDiagnosis } from './diagnose';
 import { detectAndReportUser } from './user-detect';
@@ -135,7 +136,7 @@ export function bootstrapContentScript<S extends Record<string, string>>(
         flow: {
           mode: msg.dryRun ? 'preview' : 'post',
           submitReached: false,
-          failedStep: 'previous-post-running',
+          failedStep: PREVIOUS_POST_RUNNING_STEP,
         },
         error: t('runtimeSnsPageNoResponse'),
       } satisfies PostResultMessage);

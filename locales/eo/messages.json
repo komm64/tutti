@@ -194,7 +194,7 @@
   "uiLanguageHint": { "message": "Anstataŭas la lokalon de la retumilo nur por la propra UI de Tutti." },
   "runtimePixivSecurityPrompt": { "message": "Tutti: Kompletigu la CAPTCHA en la langeto $PLATFORM$. Afiŝado aŭtomate daŭros.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "runtimePixivSecurityResuming": { "message": "Sekureca kontrolo kompleta. Afiŝante..." },
-  "runtimePixivSecurityTimeout": { "message": "Pixiv: la sekureca kontrolo ne finiĝis ene de 5 minutoj" },
+  "runtimePixivSecurityTimeout": { "message": "Pixiv: la sekureca kontrolo ne finiĝis ĝustatempe" },
   "userActionRequiredNotifyTitle": { "message": "Tutti bezonas vian agon" },
   "userActionRequiredCaptcha": { "message": "Kompletigu la CAPTCHA en la langeto $PLATFORM$. Afiŝado aŭtomate daŭros.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "Kompletigu la konfirmon en la langeto $PLATFORM$. Afiŝado aŭtomate daŭros.", "placeholders": { "PLATFORM": { "content": "$1" } } },

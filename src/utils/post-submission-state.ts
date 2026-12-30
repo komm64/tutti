@@ -29,6 +29,15 @@ export function resetPostSubmissionState(deadlineAt = Infinity): void {
   stageTimings = [];
 }
 
+/** Infinity when the running post has no deadline. */
+export function getPostDeadlineAt(): number {
+  return postDeadlineAt;
+}
+
+export function getRemainingPostTimeMs(): number {
+  return Math.max(0, postDeadlineAt - Date.now());
+}
+
 /**
  * After the deadline the background has already told the user to check the SNS,
  * so a late click could create a second post (tutti-issues#159).

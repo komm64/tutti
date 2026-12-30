@@ -412,6 +412,7 @@ describe('post request settings boundary', () => {
     await vi.waitFor(() => expect(postToPlatform).toHaveBeenCalledTimes(1));
     expect(execution?.signal?.aborted).toBe(false);
     expect(execution?.deadlineAt).toBeLessThanOrEqual(Date.now() + POST_MESSAGE_RESPONSE_TIMEOUT_MS);
+    expect(execution?.deadlineAt).toBeGreaterThan(Date.now() + POST_MESSAGE_RESPONSE_TIMEOUT_MS - 5_000);
     if (failedStep === 'platform-timeout') {
       await vi.advanceTimersByTimeAsync(POST_MESSAGE_RESPONSE_TIMEOUT_MS);
     } else {

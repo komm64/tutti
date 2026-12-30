@@ -14,6 +14,7 @@ import { accountStopFailure } from '../utils/account-stop-result';
 import { t } from '../utils/i18n';
 import { log } from '../utils/logger';
 import { sendPostMessageWhenReady } from './content-dispatch';
+import { PREVIOUS_POST_RUNNING_STEP } from '../messages/posting';
 import {
   buildDomPostAttempts,
   type DomPostAttempt,
@@ -132,8 +133,11 @@ export function createPostingTransport(options: PostingTransportOptions) {
           };
         }
         // A page-load timeout happens before the content script receives the
-        // media, so a fresh composer cannot duplicate an upload.
-        if (rawImages?.length && !(error instanceof PageLoadTimeoutError)) {
+        // media, so a fresh composer cannot duplicate an upload. The same holds
+        // when the page refused the run because an earlier post still runs in it.
+        const mediaNotHandedOver = error instanceof PageLoadTimeoutError ||
+          flow?.failedStep === PREVIOUS_POST_RUNNING_STEP;
+        if (rawImages?.length && !mediaNotHandedOver) {
           log.warn(
             `${adapter.id}: media attempt "${attempt.label}" failed ` +
             'before submit; refusing an automatic re-upload in a fresh composer',
@@ -238,6 +242,7 @@ export function createPostingTransport(options: PostingTransportOptions) {
       forceForeground,
     );
     const openOptions = resolvePreSubmitLoadOptions(adapter);
+    postOptions.signal?.throwIfAborted();
     const { tab, wasCreated } = await openOrFocusTab(
       overrideUrl ?? getComposeUrlForMedia(adapter, text, images),
       adapter.matchUrl,
