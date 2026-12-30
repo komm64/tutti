@@ -25,8 +25,14 @@ export function watchSubmitPermit(tabId: number, request: PermitRequest): () => 
 
 export function grantSubmitPermit(tabId: number | undefined): boolean {
   const request = tabId === undefined ? undefined : requests.get(tabId);
-  // Unknown after a service worker restart: the page's own deadline decides.
-  if (!request) return true;
+  if (!request) {
+    // Unknown after a service worker restart: the page's own deadline decides.
+    // Should Chrome have replaced a tab, any running post may be the one.
+    for (const { signal, submission } of requests.values()) {
+      if (submission && !signal?.aborted) submission.state = 'possible';
+    }
+    return true;
+  }
   if (request.signal?.aborted) return false;
   if (request.submission) request.submission.state = 'possible';
   return true;

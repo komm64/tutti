@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlatformAdapter } from '../adapters/types';
 import type { PostResultMessage } from '../messages';
 import { createPlatformPoster } from './platform-poster';
+import { createBackgroundMessageRouter } from './message-router';
+import type { PostSubmission } from './submit-permit';
 import { PageLoadTimeoutError } from './page-load-timeout-error';
 
 const mocks = vi.hoisted(() => ({
@@ -26,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   runVerify: vi.fn(),
   sendPostMessageWhenReady: vi.fn(),
   tryApiPath: vi.fn(),
+  tryApiThreadPath: vi.fn(async (): Promise<unknown> => 'no-credentials'),
   waitForYouTubeStudioDispatchReady: vi.fn(async () => undefined),
 }));
 
@@ -50,6 +53,7 @@ vi.mock('./platform-strategies', async (importOriginal) => ({
   capturePostUrlFromTabWithRetry: mocks.capturePostUrlFromTabWithRetry,
   runVerify: mocks.runVerify,
   tryApiPath: mocks.tryApiPath,
+  tryApiThreadPath: mocks.tryApiThreadPath,
 }));
 
 vi.mock('./content-dispatch', () => ({
@@ -629,6 +633,52 @@ describe('platform poster transport boundaries', () => {
       cancellation.signal,
     );
     expect(mocks.tryApiPath.mock.calls[0]?.at(-1)).toBe(cancellation.signal);
+  });
+
+  it('knows whether a page may have posted, and refuses it after the cancel', async () => {
+    mocks.resolveAdapter.mockResolvedValue(adapter('x'));
+    mocks.tryApiPath.mockResolvedValue('no-credentials');
+    const router = createBackgroundMessageRouter({} as never);
+    const askPermit = () => {
+      const reply = vi.fn();
+      router({ type: 'POST_SUBMIT_PERMIT' }, { tab: { id: 42 } }, reply);
+      return reply.mock.calls[0]?.[0];
+    };
+    const submission: PostSubmission = { state: 'unknown' };
+    const cancellation = new AbortController();
+    const seen: unknown[] = [];
+    mocks.sendPostMessageWhenReady.mockImplementation(async () => {
+      seen.push(submission.state, askPermit(), submission.state);
+      cancellation.abort(new Error('cancelled'));
+      return { type: 'POST_RESULT', platform: 'x', success: false, uncertain: true };
+    });
+
+    await createPoster().postToPlatform(
+      'x', 'hello', undefined, undefined, undefined, true,
+      { signal: cancellation.signal, submission },
+    );
+
+    expect(seen).toEqual(['ruled-out', { ok: true }, 'possible']);
+    expect(askPermit()).toEqual({ ok: false });
+  });
+
+  it.each([
+    ['single post', 'hello', mocks.tryApiPath],
+    ['inline thread', 'word '.repeat(200), mocks.tryApiThreadPath],
+  ])('counts a running API %s as possibly sent', async (_label, text, api) => {
+    mocks.resolveAdapter.mockResolvedValue(adapter('bluesky'));
+    const submission: PostSubmission = { state: 'unknown' };
+    let duringCall: string | undefined;
+    api.mockImplementationOnce(async () => {
+      duringCall = submission.state;
+      return { success: false, error: 'rejected' };
+    });
+
+    await createPoster().postToPlatform(
+      'bluesky', text, undefined, undefined, undefined, true, { submission },
+    );
+
+    expect(duringCall).toBe('possible');
   });
 
   it('does not open a composer when the API lookup ends after the cancel', async () => {

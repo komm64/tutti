@@ -133,4 +133,12 @@ describe('submission tracking', () => {
     expect(grantSubmitPermit(undefined)).toBe(true);
     expect(submission.state).toBe('ruled-out');
   });
+
+  it('stops ruling out a running post when an unknown tab gets a permit', () => {
+    const submission: PostSubmission = { state: 'ruled-out' };
+    const stop = watchSubmitPermit(8, { submission });
+    expect(grantSubmitPermit(9)).toBe(true);
+    stop();
+    expect(submission.state).toBe('possible');
+  });
 });
