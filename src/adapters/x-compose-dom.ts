@@ -148,9 +148,15 @@ export function hasXMediaAttachment(
   // composer. The attachments container remains present only while the media
   // is still part of this draft, so it is stronger evidence than the transient
   // player element and still excludes a text-only composer.
-  return Array.from(
-    scope.querySelectorAll<HTMLElement>('[data-testid="attachments"]'),
-  ).some(isVisible);
+  return hasXDraftAttachment(scope, isVisible);
+}
+
+/** The attachments element only: a timeline video in the same root does not count. */
+export function hasXDraftAttachment(
+  scope: ParentNode,
+  isVisible: (element: HTMLElement) => boolean,
+): boolean {
+  return Array.from(scope.querySelectorAll<HTMLElement>('[data-testid="attachments"]')).some(isVisible);
 }
 
 /** True while the first editor holds exactly this text, ignoring white space differences. */

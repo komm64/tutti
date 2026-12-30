@@ -90,6 +90,28 @@ describe('page-world editor drivers', () => {
     }
   });
 
+  it('notices a last character that lands twice after it was typed again', async () => {
+    vi.useFakeTimers();
+    try {
+      document.body.innerHTML = '<div data-testid="tweetTextarea_0" contenteditable="true"></div>';
+      const current = document.querySelector<HTMLElement>('[data-testid="tweetTextarea_0"]')!;
+      const done = injectXDraftText(current, '#ab', {
+        resolveCurrent: () => current,
+        insertText: (_element, character) => {
+          setTimeout(() => { current.textContent += character; }, character === 'b' ? 2_100 : 0);
+          return true;
+        },
+      });
+      await Promise.all([
+        expect(done).rejects.toThrow('did not retain the complete text'),
+        vi.advanceTimersByTimeAsync(30_000),
+      ]);
+      expect(current.textContent).toBe('#abb');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   // tutti-issues#111: the space between two hashtags normalized away, was
   // treated as already present, and the next "#" was glued to the first tag.
   it('pastes whitespace-only segments between X entities', async () => {

@@ -9,6 +9,7 @@ import {
   getXThreadTextarea,
   getXThreadTextareas,
   hasExactXDraftText,
+  hasXDraftAttachment,
   hasXMediaAttachment,
   readXEditableText,
 } from './x-compose-dom';
@@ -23,6 +24,13 @@ describe('X thread compose DOM selection', () => {
 
     expect(getXThreadTextareas(document, () => true)).toHaveLength(1);
     expect(getXThreadTextarea(document, 1, () => true)?.textContent).toBe('actual');
+  });
+
+  it('does not take a timeline video for a draft attachment', () => {
+    document.body.innerHTML = '<main><video></video></main>';
+    expect(hasXDraftAttachment(document, () => true)).toBe(false);
+    document.querySelector('main')!.innerHTML += '<div data-testid="attachments"></div>';
+    expect(hasXDraftAttachment(document, () => true)).toBe(true);
   });
 
   it.each([

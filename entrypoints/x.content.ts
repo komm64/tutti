@@ -31,6 +31,7 @@ import {
   getXThreadTextarea,
   getXThreadTextareas as getExactXThreadTextareas,
   hasExactXDraftText,
+  hasXDraftAttachment,
   hasXMediaAttachment,
   readXEditableText,
 } from '../src/adapters/x-compose-dom';
@@ -283,7 +284,7 @@ async function executeXSinglePost(
       );
     }
 
-    const sawAttachment = hasMedia && hasXMediaAttachment(composeRoot, isVisible);
+    const sawAttachment = hasMedia && hasXDraftAttachment(composeRoot, isVisible);
     const currentTextarea = getXThreadTextarea(composeRoot, 0, isVisible);
     if (
       text &&
@@ -341,17 +342,26 @@ async function executeXSinglePost(
       throw new Error(t('runtimePostButtonDisabled'));
     }
     // A late character or a cleared editor can change the draft after the
-    // insertion check, so look once more right before the click.
-    if (text && !hasExactXDraftText(composeRoot, text, isVisible)) {
-      throw new Error(t('runtimeTextInjectFailed'));
-    }
-    if (sawAttachment && !hasXMediaAttachment(composeRoot, isVisible)) {
+    // insertion check, so look once more right before the click. X may be
+    // replacing the editor or preview at this moment, so allow it 2 seconds.
+    const checkedRoot = composeRoot;
+    const textIsExact = () => !text || hasExactXDraftText(checkedRoot, text, isVisible);
+    const draftIsIntact = await waitForCondition(
+      () => textIsExact() && (!sawAttachment || hasXDraftAttachment(checkedRoot, isVisible)),
+      { timeoutMs: 2_000, intervalMs: 100 },
+    );
+    if (!draftIsIntact) {
+      if (!textIsExact()) throw new Error(t('runtimeTextInjectFailed'));
       throw new Error(t(hasVideo ? 'runtimeXVideoAttachmentLost' : 'runtimeImageAttachFailed'));
     }
 
     const submittedAt = Date.now();
     markPostSubmissionStarted(submittedAt);
-    await clickElementMarkedInMainWorld(livePostBtn, 'tutti-x-post', false);
+    await clickElementMarkedInMainWorld(
+      findXSinglePostButton(composeRoot) ?? livePostBtn,
+      'tutti-x-post',
+      false,
+    );
     return submittedAt;
   } finally {
     unmarkXComposeRoot(composeRoot, rootMarker);

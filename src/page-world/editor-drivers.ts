@@ -170,6 +170,8 @@ export async function injectXDraftText(
     }
   }
 
+  let retyped = false;
+  const onRetype = () => { retyped = true; };
   for (const segment of segments) {
     if (segment.kind === 'paste') {
       const before = normalizeXDraftText(expected);
@@ -184,6 +186,7 @@ export async function injectXDraftText(
         sleep,
         insertText,
         maxAttempts,
+        onRetype,
       });
       continue;
     }
@@ -201,10 +204,17 @@ export async function injectXDraftText(
         sleep,
         insertText,
         maxAttempts,
+        onRetype,
       });
     }
   }
 
+  if (retyped) {
+    // The first copy may only have been late. Give it time to show up, so the
+    // check below sees it (tutti-issues#153).
+    await sleep(2_000);
+    current = resolveCurrent() ?? current;
+  }
   if (normalizeXDraftText(readXEditableText(current)) !== expectedText) {
     throw new Error('X Draft editor did not retain the complete text');
   }
@@ -251,6 +261,7 @@ async function appendXDraftPiece(options: {
   sleep: (ms: number) => Promise<void>;
   insertText: (element: HTMLElement, text: string) => boolean;
   maxAttempts: number;
+  onRetype: () => void;
 }): Promise<HTMLElement> {
   for (let attempt = 1; attempt <= options.maxAttempts; attempt += 1) {
     const current = options.resolveCurrent();
@@ -264,6 +275,7 @@ async function appendXDraftPiece(options: {
       );
     }
 
+    if (attempt > 1) options.onRetype();
     if (options.mode === 'paste') {
       current.focus();
       placeCaretAtEnd(current);
