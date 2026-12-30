@@ -57,6 +57,42 @@ describe('openOrFocusTab reuseExistingTab option', () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
+  it('does not reuse a compose tab that was served as HTTP 429', async () => {
+    const composeUrl = 'https://social.example/compose';
+    const tabs = [
+      { id: 1, url: composeUrl, status: 'complete' },
+      { id: 2, url: composeUrl, status: 'complete' },
+    ];
+    const rateLimited = new Set([1, 2]);
+    const create = vi.fn(async () => {
+      tabs.push({ id: 3, url: composeUrl, status: 'complete' });
+      return tabs[2];
+    });
+    vi.stubGlobal('browser', {
+      tabs: {
+        query: vi.fn(async () => [...tabs]),
+        create,
+        get: vi.fn(async () => tabs[2]),
+        onUpdated: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+      scripting: {
+        executeScript: vi.fn(async ({ target, func }: { target: { tabId: number }; func: () => unknown }) => {
+          vi.stubGlobal('performance', {
+            ...performance,
+            getEntriesByType: () => [{ responseStatus: rateLimited.has(target.tabId) ? 429 : 200 }],
+          });
+          vi.stubGlobal('document', { readyState: 'complete', body: {} });
+          return [{ result: func() }];
+        }),
+      },
+    });
+    const open = () => openOrFocusTab(composeUrl, (url) => url === composeUrl, false);
+
+    expect(await open()).toEqual({ tab: tabs[2], wasCreated: true });
+    expect(await open()).toEqual({ tab: tabs[2], wasCreated: false });
+    expect(create).toHaveBeenCalledOnce();
+  });
+
   it('retries transient Chrome tab locks when navigating an existing tab', async () => {
     const composeUrl = 'https://x.com/compose/post?text=hello';
     const readyTab = { id: 1, url: composeUrl, status: 'complete', windowId: 10 };

@@ -49,7 +49,7 @@ export function withPageAccountStop(result: PostResultMessage): PostResultMessag
 
 function hasVisiblePasswordField(): boolean {
   return Array.from(document.querySelectorAll<HTMLElement>('input[type="password"]'))
-    .some((field) => field.checkVisibility?.() !== false);
+    .some((field) => field.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) !== false);
 }
 
 function readPageHttpStatus(): number | undefined {

@@ -69,10 +69,10 @@ export async function openOrFocusTab(
   const focusWindow = options.focusWindow ?? active;
   const targetWindowId = options.targetWindowId;
   const existing = reuseExistingTab
-    ? (await browser.tabs.query(
+    ? await findReusableTab(
+      composeUrl,
+      matchUrl,
       typeof targetWindowId === 'number' ? { windowId: targetWindowId } : {},
-    )).find(
-      (t) => typeof t.url === 'string' && matchUrl(t.url),
     )
     : undefined;
 
@@ -179,6 +179,36 @@ export async function openOrFocusTab(
   }
   await sleep(READY_DELAY_MS);
   return { tab: created, wasCreated: true };
+}
+
+async function findReusableTab(
+  composeUrl: string,
+  matchUrl: (url: string) => boolean,
+  query: Browser.tabs.QueryInfo,
+): Promise<Browser.tabs.Tab | undefined> {
+  for (const tab of await browser.tabs.query(query)) {
+    if (typeof tab.url !== 'string' || !matchUrl(tab.url)) continue;
+    // A tab already at the compose URL is used without navigating, so a page
+    // served as HTTP 429 would keep reporting a rate limit that has ended.
+    if (tab.url === composeUrl && await wasServedRateLimited(tab.id)) continue;
+    return tab;
+  }
+  return undefined;
+}
+
+async function wasServedRateLimited(tabId: number | undefined): Promise<boolean> {
+  if (typeof tabId !== 'number') return false;
+  try {
+    const [injection] = await browser.scripting.executeScript({
+      target: { tabId },
+      func: () => (
+        performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
+      )?.responseStatus === 429,
+    });
+    return injection?.result === true;
+  } catch {
+    return false;
+  }
 }
 
 /**
