@@ -63,6 +63,33 @@ describe('page-world editor drivers', () => {
     expect(current.textContent).toBe('body #tag');
   });
 
+  it('does not type an X entity character twice when it shows up late (tutti-issues#153)', async () => {
+    vi.useFakeTimers();
+    try {
+      document.body.innerHTML = '<div data-testid="tweetTextarea_0" contenteditable="true"></div>';
+      const current = document.querySelector<HTMLElement>('[data-testid="tweetTextarea_0"]')!;
+      current.addEventListener('paste', (event) => {
+        current.textContent += (event as ClipboardEvent).clipboardData?.getData('text/plain') ?? '';
+      });
+      const typed: string[] = [];
+
+      const done = injectXDraftText(current, 'body #tag', {
+        resolveCurrent: () => current,
+        insertText: (_element, character) => {
+          typed.push(character);
+          setTimeout(() => { current.textContent += character; }, 1_200);
+          return true;
+        },
+      });
+      await Promise.all([done, vi.advanceTimersByTimeAsync(30_000)]);
+
+      expect(typed.join('')).toBe('#tag');
+      expect(current.textContent).toBe('body #tag');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   // tutti-issues#111: the space between two hashtags normalized away, was
   // treated as already present, and the next "#" was glued to the first tag.
   it('pastes whitespace-only segments between X entities', async () => {

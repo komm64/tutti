@@ -663,7 +663,19 @@ async function injectTextWithRetry(
 ): Promise<void> {
   const expectedPrefix = expectedSnippet.slice(0, 20).trim();
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    await injectTextIntoElement(text, selector);
+    try {
+      await injectTextIntoElement(text, selector);
+    } catch (e) {
+      // The next attempt resumes from a correct prefix or clears wrong text
+      // first, as for thread chunks (tutti-issues#153).
+      if (attempt >= maxAttempts) throw e;
+      log.warn(
+        `X: text inject attempt ${attempt}/${maxAttempts} failed ` +
+        `(${e instanceof Error ? e.message : String(e)}), retrying`,
+      );
+      await sleep(250 + attempt * 150);
+      continue;
+    }
     await waitForStableEditableText(selector, expectedSnippet, {
       timeoutMs: 500 + attempt * 200,
       quietMs: 125,

@@ -293,7 +293,9 @@ async function appendXDraftPiece(options: {
         const live = options.resolveCurrent();
         return !!live && normalizeXDraftText(readXEditableText(live)) === options.after;
       },
-      options.mode === 'paste' ? 1_000 : 500,
+      // A busy page can show a typed character late. Typing it again too early
+      // leaves it there twice (tutti-issues#153).
+      options.mode === 'paste' ? 1_000 : 1_500,
     );
     if (retained) return options.resolveCurrent()!;
   }
