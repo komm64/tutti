@@ -14,6 +14,11 @@ import {
   readYouTubeUploadVideoId,
   resolveYouTubePublishState,
 } from '../src/adapters/youtube-studio-dom';
+import {
+  runComposerEngine,
+  type ComposerDriver,
+  type ComposerRunInput,
+} from '../src/utils/composer-engine';
 import { executeMultiStepFlow, type Step } from '../src/utils/step-runner';
 import { injectImages, injectTagList, injectTextIntoElement } from '../src/utils/image';
 import {
@@ -109,19 +114,44 @@ export default defineContentScript({
   }),
 });
 
+interface YouTubeComposerContext {
+  sel: typeof YOUTUBE_SELECTORS;
+  title: string;
+  video: ImageAttachment;
+}
+
+function createYouTubeComposerDriver(): ComposerDriver<YouTubeComposerContext> {
+  return {
+    platform: 'youtube',
+    prepare: async ({ text, images, dryRun }) => {
+      log.info(`YouTube runPost: dryRun=${dryRun} media=${images?.length ?? 0}`);
+      const video = images?.find((m) => m.type.startsWith('video/'));
+      if (!video) {
+        throw new Error(t('runtimeYouTubeVideoRequired'));
+      }
+      const sel = await resolveSelectors('youtube', YOUTUBE_SELECTORS);
+      return { sel, title: buildYouTubeTitle(text), video };
+    },
+    customCompose: composeYouTubePost,
+    settle: async () => {
+      const url = await waitForYouTubePublishCompletion(readYouTubeUploadVideoId(document));
+      return url ? { status: 'confirmed', url } : { status: 'settled' };
+    },
+  };
+}
+
 async function runPost(
   text: string,
   images?: ImageAttachment[],
   dryRun?: boolean,
 ): Promise<PostResultMessage> {
-  log.info(`YouTube runPost: dryRun=${dryRun} media=${images?.length ?? 0}`);
-  const video = images?.find((m) => m.type.startsWith('video/'));
-  if (!video) {
-    throw new Error(t('runtimeYouTubeVideoRequired'));
-  }
-  const sel = await resolveSelectors('youtube', YOUTUBE_SELECTORS);
-  const title = buildYouTubeTitle(text);
+  return await runComposerEngine(createYouTubeComposerDriver(), { text, images, dryRun });
+}
 
+async function composeYouTubePost(
+  { sel, title, video }: YouTubeComposerContext,
+  { text, dryRun }: ComposerRunInput,
+): Promise<void> {
   const steps: Step[] = [
     {
       // YouTube Studio の "Upload videos" ボタン (id="upload-button" or
@@ -360,18 +390,6 @@ async function runPost(
     },
     dryRun,
   });
-
-  let url: string | undefined;
-  if (!dryRun) {
-    url = await waitForYouTubePublishCompletion(readYouTubeUploadVideoId(document));
-  }
-
-  return {
-    type: 'POST_RESULT',
-    platform: 'youtube',
-    success: true,
-    url,
-  };
 }
 
 function findYouTubePublishButton(): HTMLElement | null {
