@@ -60,6 +60,7 @@ describe('background message router', () => {
       'CONVERSION_ERROR',
       'CLEAR_POSTING_STATE',
       'POSTING_MEDIA_FOCUS',
+      'POST_SUBMIT_PERMIT',
       'GET_BG_STATE',
       'GET_EXTENSION_UPDATE_STATE',
       'APPLY_EXTENSION_UPDATE',

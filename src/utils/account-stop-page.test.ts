@@ -16,7 +16,7 @@ vi.mock('./logger', () => ({
 
 import { bootstrapContentScript } from './content-script-bootstrap';
 import { executePostFlow } from './post-flow';
-import { markPostSubmissionStarted } from './post-submission-state';
+import { acquireSubmitPermit, markPostSubmissionStarted } from './post-submission-state';
 import { retryDetachedClick } from './retry-detached-click';
 
 const LOGIN_FORM = '<form><input type="password"></form>';
@@ -27,7 +27,10 @@ function post(runPost: () => Promise<PostResultMessage>): Promise<PostResultMess
   let listener!: (message: unknown, sender: unknown, reply: (value: unknown) => void) => unknown;
   vi.stubGlobal('browser', {
     ...originalBrowser,
-    runtime: { onMessage: { addListener: (fn: typeof listener) => { listener = fn; } } },
+    runtime: {
+      onMessage: { addListener: (fn: typeof listener) => { listener = fn; } },
+      sendMessage: async () => ({ ok: true }),
+    },
   });
   bootstrapContentScript({
     platform: 'mastodon',
@@ -102,6 +105,7 @@ describe('account stop in the posting page', () => {
 
   it('keeps a post uncertain when the stop appears after submit', async () => {
     expect(await post(async () => {
+      await acquireSubmitPermit();
       markPostSubmissionStarted();
       document.body.innerHTML = LOGIN_FORM;
       throw new Error('Media upload failed (HTTP 429).');

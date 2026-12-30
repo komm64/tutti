@@ -34,7 +34,7 @@ import {
   readXEditableText,
 } from '../src/adapters/x-compose-dom';
 import { t } from '../src/utils/i18n';
-import { markPostSubmissionStarted } from '../src/utils/post-submission-state';
+import { acquireSubmitPermit, markPostSubmissionStarted } from '../src/utils/post-submission-state';
 import { waitForWebActionPacing } from '../src/utils/web-action-pacing';
 import { resolveXOwnHandle } from '../src/adapters/x-user';
 import { createXRejectionMonitor } from '../src/adapters/x-post-rejection';
@@ -339,6 +339,7 @@ async function executeXSinglePost(
       throw new Error(t('runtimePostButtonDisabled'));
     }
 
+    await acquireSubmitPermit();
     const submittedAt = Date.now();
     markPostSubmissionStarted(submittedAt);
     await clickElementMarkedInMainWorld(livePostBtn, 'tutti-x-post', false);
@@ -639,6 +640,7 @@ async function executeXInlineThread(
         `${t('runtimeXPostAllButtonMissing')}; ${describeXComposeState(composeRoot)}`,
       );
     }
+    await acquireSubmitPermit();
     const submittedAt = Date.now();
     markPostSubmissionStarted(submittedAt);
     await clickElementMarkedInMainWorld(livePostBtn, 'tutti-x-post-all', false);

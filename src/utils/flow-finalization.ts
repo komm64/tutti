@@ -5,6 +5,7 @@ import {
   waitForCondition,
 } from './dom';
 import {
+  acquireSubmitPermit,
   markPostStepCompleted,
   markPostStepFailed,
   markPostStepStarted,
@@ -129,6 +130,7 @@ export function highlightPreviewButton(button: HTMLElement, message: string): vo
 }
 
 export async function finalizeFlow(options: FinalizeFlowOptions): Promise<void> {
+  await acquireSubmitPermit();
   markPostSubmissionStarted();
   if (options.click) {
     await options.click();

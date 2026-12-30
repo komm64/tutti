@@ -33,6 +33,7 @@ import { createPostingWindowSession } from './posting-window';
 import type { createPostingStateManager } from './posting-state';
 import { executeGuardedSubmission } from './submission-execution';
 import { withServiceWorkerKeepAlive } from './service-worker-keepalive';
+import type { PostSubmission } from './submit-permit';
 import type {
   createSubmissionGuard,
   SubmissionGuardReservation,
@@ -230,6 +231,7 @@ export function createPostRequestHandler(options: PostRequestHandlerOptions) {
               );
               const deadlineAt = platformStartedAt + platformTimeoutMs;
               const cancellation = new AbortController();
+              const submission: PostSubmission = { state: 'unknown' };
               let rawResult: PostResultMessage;
               try {
                 rawResult = await withTimeout((async () => {
@@ -254,6 +256,7 @@ export function createPostRequestHandler(options: PostRequestHandlerOptions) {
                       postWindowFocusReturnId,
                       signal: cancellation.signal,
                       deadlineAt,
+                      submission,
                     },
                   ).then(
                     (value) => ({ kind: 'result' as const, value }),
@@ -290,7 +293,11 @@ export function createPostRequestHandler(options: PostRequestHandlerOptions) {
                 ));
               } catch (error) {
                 const timedOut = error instanceof OperationTimeoutError;
-                const ambiguous = autoPost && (timedOut || isAmbiguousPostDispatchError(error));
+                // A page that never asked to submit has not posted, and is
+                // refused from now on: retrying cannot create a duplicate.
+                const ambiguous = autoPost && (timedOut
+                  ? submission.state !== 'ruled-out'
+                  : isAmbiguousPostDispatchError(error));
                 const message = error instanceof Error ? error.message : String(error);
                 appendBackgroundLog(
                   `${platform}: isolated platform failure; continuing remaining posts: ${message}`,
@@ -306,7 +313,11 @@ export function createPostRequestHandler(options: PostRequestHandlerOptions) {
                     submitReached: ambiguous,
                     failedStep: timedOut ? 'platform-timeout' : 'platform-exception',
                   },
-                  error: timedOut && ambiguous ? t('failureGuidancePostUncertain', platform) : message,
+                  error: timedOut && autoPost
+                    ? ambiguous
+                      ? t('failureGuidancePostUncertain', platform)
+                      : t('runtimeSnsPageNoResponse')
+                    : message,
                 };
               } finally {
                 // A timeout or a closed window reports the result while the
