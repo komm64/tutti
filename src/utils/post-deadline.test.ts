@@ -15,6 +15,7 @@ import { maybeConfirmDialog } from './flow-finalization';
 import { clickElementInMainWorld } from './image';
 import { executePostFlow } from './post-flow';
 import {
+  acquireSubmitPermit,
   hasPostSubmissionStarted,
   markPostSubmissionStarted,
   resetPostSubmissionState,
@@ -25,11 +26,17 @@ import { clickElementWithPacing } from './web-action-pacing';
 const originalBrowser = (globalThis as { browser?: object }).browser;
 const RESULT: PostResultMessage = { type: 'POST_RESULT', platform: 'mastodon', success: true };
 
-function startPage(runPost: () => Promise<PostResultMessage>) {
+function startPage(
+  runPost: () => Promise<PostResultMessage>,
+  askPermit: () => Promise<unknown> = async () => ({ ok: true }),
+) {
   let listener!: (message: unknown, sender: unknown, reply: (value: unknown) => void) => unknown;
   vi.stubGlobal('browser', {
     ...originalBrowser,
-    runtime: { onMessage: { addListener: (fn: typeof listener) => { listener = fn; } } },
+    runtime: {
+      onMessage: { addListener: (fn: typeof listener) => { listener = fn; } },
+      sendMessage: askPermit,
+    },
   });
   bootstrapContentScript({
     platform: 'mastodon',
@@ -87,6 +94,25 @@ describe('page work after the post deadline', () => {
       flow: { submitReached: clicks === 1 },
     });
     expect(clicked).toHaveBeenCalledTimes(clicks);
+  });
+
+  it.each([
+    ['the background gave up', async () => ({ ok: false })],
+    ['the background does not answer', async () => { throw new Error('no receiver'); }],
+  ])('never clicks Post when %s', async (_label, askPermit) => {
+    const clicked = addPostButton(0);
+    const reply = startPage(submit, askPermit)({ deadlineAt: Date.now() + 60_000 });
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    expect(await reply).toMatchObject({ success: false, flow: { submitReached: false } });
+    expect(clicked).not.toHaveBeenCalled();
+  });
+
+  it('refuses a final click that skipped the permit', async () => {
+    resetPostSubmissionState(Infinity, async () => true);
+    expect(() => markPostSubmissionStarted()).toThrow('acquireSubmitPermit');
+    await acquireSubmitPermit();
+    expect(() => markPostSubmissionStarted()).not.toThrow();
   });
 
   it('keeps the old deadline when a preview reaches the same tab', async () => {

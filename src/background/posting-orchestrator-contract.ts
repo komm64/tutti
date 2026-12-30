@@ -5,6 +5,7 @@ import type {
 } from '../messages';
 import type { OpenedTabRegistry } from './opened-tab-registry';
 import type { PostTransportPolicy } from './post-concurrency';
+import type { PostSubmission } from './submit-permit';
 
 export type PostingVisibility = 'public' | 'unlisted' | 'private' | 'direct';
 
@@ -20,6 +21,8 @@ export interface PostExecutionOptions {
   signal?: AbortSignal;
   /** Epoch ms at which the platform attempt times out. */
   deadlineAt?: number;
+  /** Updated while the platform attempt runs. */
+  submission?: PostSubmission;
 }
 
 export interface PostingOrchestratorDependencies {

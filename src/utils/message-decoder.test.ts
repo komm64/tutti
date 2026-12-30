@@ -81,6 +81,7 @@ const currentMessageSamples: Message[] = [
   } },
   { type: 'CLEAR_POSTING_STATE' },
   { type: 'POSTING_MEDIA_FOCUS', phase: 'acquire' },
+  { type: 'POST_SUBMIT_PERMIT' },
   { type: 'GET_BINARY_CHUNK', dataRef: 'data', offset: 0, length: 1 },
   { type: 'GET_BLUESKY_SESSION' },
   {

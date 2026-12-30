@@ -127,6 +127,11 @@ export interface PostingMediaFocusMessage {
   phase: 'acquire' | 'release';
 }
 
+/** A page asks this right before the final click of a real post. */
+export interface PostSubmitPermitMessage {
+  type: 'POST_SUBMIT_PERMIT';
+}
+
 export interface VerifyPostDomMessage {
   type: 'VERIFY_POST_DOM';
 }
@@ -147,5 +152,6 @@ export type PostingMessage =
   | PlatformProgressMessage
   | ClearPostingStateMessage
   | PostingMediaFocusMessage
+  | PostSubmitPermitMessage
   | VerifyPostDomMessage
   | VerifyPostDomResult;

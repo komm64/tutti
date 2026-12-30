@@ -11,6 +11,7 @@ import { releaseAttachmentTransfers } from '../utils/attachment';
 import { t } from '../utils/i18n';
 import type { DiagnosticsReport } from './diagnostics';
 import type { ApplyExtensionUpdateResult } from './extension-update';
+import { grantSubmitPermit } from './submit-permit';
 import type { PersistentLogBuffer } from './log-buffer';
 import type { createPostingStateManager } from './posting-state';
 import type { UserActionNotifier } from './user-action-notifier';
@@ -25,6 +26,7 @@ export const BACKGROUND_MESSAGE_TYPES = [
   'CONVERSION_ERROR',
   'CLEAR_POSTING_STATE',
   'POSTING_MEDIA_FOCUS',
+  'POST_SUBMIT_PERMIT',
   'GET_BG_STATE',
   'GET_EXTENSION_UPDATE_STATE',
   'APPLY_EXTENSION_UPDATE',
@@ -157,6 +159,10 @@ export function createBackgroundMessageRouter(
           error: errorMessage(error),
         }));
       return true;
+    },
+    POST_SUBMIT_PERMIT: (_message, { sender, sendResponse }) => {
+      sendResponse({ ok: grantSubmitPermit(sender.tab?.id) });
+      return false;
     },
     GET_BG_STATE: (message, { sendResponse }) => {
       const receipt = message.requestId && completed.get(message.requestId);

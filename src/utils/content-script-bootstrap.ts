@@ -97,6 +97,13 @@ function claimPage(): boolean {
   return true;
 }
 
+/** Without an answer the background may already have given up, so do not post. */
+async function requestSubmitPermit(): Promise<boolean> {
+  const reply = await browser.runtime.sendMessage({ type: 'POST_SUBMIT_PERMIT' })
+    .catch(() => undefined) as { ok?: boolean } | undefined;
+  return reply?.ok === true;
+}
+
 export function bootstrapContentScript<S extends Record<string, string>>(
   opts: BootstrapOptions<S>,
 ): void {
@@ -161,7 +168,7 @@ export function bootstrapContentScript<S extends Record<string, string>>(
     if (isRealPost) realPostRunning = true;
 
     void (async () => {
-      resetPostSubmissionState(msg.deadlineAt);
+      resetPostSubmissionState(msg.deadlineAt, isRealPost ? requestSubmitPermit : undefined);
       const hideStatusBanner = showPostingStatusBanner(displayName, msg.dryRun === true);
       try {
         const stop = detectPageAccountStop();

@@ -8,6 +8,8 @@ import { t } from './i18n';
 let submissionStarted = false;
 let submissionStartedAt: number | undefined;
 let postDeadlineAt = Infinity;
+let requestPermit: (() => Promise<boolean>) | undefined;
+let permitGranted = true;
 let currentStep: PostFlowStep | undefined;
 let currentStepStartedAt: number | undefined;
 let lastCompletedStep: PostFlowStep | undefined;
@@ -17,8 +19,14 @@ let stageTimings: PostStageTiming[] = [];
 
 const MAX_STAGE_TIMINGS = 64;
 
-export function resetPostSubmissionState(deadlineAt = Infinity): void {
+/** `requestSubmitPermit` asks the background whether this post may still go out. */
+export function resetPostSubmissionState(
+  deadlineAt = Infinity,
+  requestSubmitPermit?: () => Promise<boolean>,
+): void {
   postDeadlineAt = deadlineAt;
+  requestPermit = requestSubmitPermit;
+  permitGranted = !requestSubmitPermit;
   submissionStarted = false;
   submissionStartedAt = undefined;
   currentStep = undefined;
@@ -46,9 +54,18 @@ export function assertPostDeadlineNotPassed(): void {
   if (Date.now() >= postDeadlineAt) throw new Error(t('runtimeSnsPageNoResponse'));
 }
 
+/** Call before `markPostSubmissionStarted`; throws when the post must not go out. */
+export async function acquireSubmitPermit(): Promise<void> {
+  assertPostDeadlineNotPassed();
+  if (permitGranted) return;
+  permitGranted = await requestPermit?.() === true;
+  if (!permitGranted) throw new Error(t('runtimeSnsPageNoResponse'));
+}
+
 /** Call immediately before the final click; throws once the deadline has passed. */
 export function markPostSubmissionStarted(startedAt = Date.now()): void {
   assertPostDeadlineNotPassed();
+  if (!permitGranted) throw new Error('acquireSubmitPermit() must run before the final click');
   submissionStarted = true;
   submissionStartedAt = startedAt;
   markPostStepCompleted('click-submit');

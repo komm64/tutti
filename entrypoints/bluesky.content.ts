@@ -18,7 +18,7 @@ import { bootstrapContentScript } from '../src/utils/content-script-bootstrap';
 import { clickElementInMainWorld, dropImages, injectImages, injectTextIntoElement } from '../src/utils/image';
 import { detectPageAccountStop } from '../src/utils/account-stop-result';
 import { t } from '../src/utils/i18n';
-import { markPostSubmissionStarted } from '../src/utils/post-submission-state';
+import { acquireSubmitPermit, markPostSubmissionStarted } from '../src/utils/post-submission-state';
 import { clickElementWithPacing, waitForWebActionPacing } from '../src/utils/web-action-pacing';
 import { findBlueskyMediaRejection, hasBlueskyMediaPreview } from '../src/utils/bluesky-media-preview';
 
@@ -208,6 +208,7 @@ async function executeBlueskyInlineThread(
     intervalMs: 150,
   });
   if (!livePostBtn) throw new Error(t('runtimeBlueskyPublishButtonMissing'));
+  await acquireSubmitPermit();
   markPostSubmissionStarted();
   livePostBtn.click();
   // runPost waits for the composer to close for both the single-post and the

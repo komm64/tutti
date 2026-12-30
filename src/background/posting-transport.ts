@@ -40,6 +40,7 @@ import {
   unconfirmedPostResult,
   withFlow,
 } from './post-result-policy';
+import { ruleOutSubmission, trackApiSubmission, watchSubmitPermit } from './submit-permit';
 import { accountStopForUrl, readTabAccountStop } from './tab-account-stop';
 import { closeTabSafely, openOrFocusTab } from './tab-management';
 import type {
@@ -190,7 +191,7 @@ export function createPostingTransport(options: PostingTransportOptions) {
       !attempt.skipApi &&
       postOptions.transportPolicy !== 'dom-only'
     ) {
-      const apiResult = await tryApiPath(
+      const apiResult = await trackApiSubmission(postOptions.submission, () => tryApiPath(
         adapter.id,
         text,
         images,
@@ -198,7 +199,7 @@ export function createPostingTransport(options: PostingTransportOptions) {
         visibility,
         replyToUrl,
         postOptions.signal,
-      );
+      ));
       const apiOutcome = resolveApiPostOutcome(
         adapter.id,
         apiResult,
@@ -228,6 +229,7 @@ export function createPostingTransport(options: PostingTransportOptions) {
     }
 
     const dryRun = !autoPost;
+    ruleOutSubmission(postOptions.submission);
     const forceForeground = postOptions.forceForeground === true;
     const forceBackground = postOptions.forceBackground === true;
     if (forceForeground && forceBackground) {
@@ -310,6 +312,7 @@ export function createPostingTransport(options: PostingTransportOptions) {
       };
 
       const dispatchStartedAt = Date.now();
+      const stopWatching = watchSubmitPermit(tab.id, postOptions);
       try {
         response = await sendPostMessageWhenReady(tab.id, message, postOptions.signal);
       } catch (error) {
@@ -342,6 +345,8 @@ export function createPostingTransport(options: PostingTransportOptions) {
           });
         }
         throw error;
+      } finally {
+        stopWatching();
       }
 
       if (!response) {
