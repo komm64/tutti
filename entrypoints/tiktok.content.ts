@@ -4,10 +4,17 @@ import type {
   PostResultMessage,
 } from '../src/messages';
 import { TIKTOK_SELECTORS, buildTikTokCaption, tiktokAdapter } from '../src/adapters/tiktok';
+import {
+  pollComposerSettlement,
+  runComposerEngine,
+  type ComposerDriver,
+  type ComposerRunInput,
+} from '../src/utils/composer-engine';
 import { executeMultiStepFlow, type Step } from '../src/utils/step-runner';
 import { injectImages, injectTextIntoElement } from '../src/utils/image';
 import { waitForCondition, waitForElement } from '../src/utils/dom';
-import { waitForPostUrl } from '../src/utils/url-capture';
+import { hashCaptureText } from '../src/utils/post-capture-record';
+import { findTikTokPostUrl, isTikTokContentListUrl } from '../src/utils/tiktok-post-receipt';
 import { resolveSelectors } from '../src/utils/selector-overrides';
 import { bootstrapContentScript } from '../src/utils/content-script-bootstrap';
 import { t } from '../src/utils/i18n';
@@ -54,19 +61,73 @@ export default defineContentScript({
   }),
 });
 
+interface TikTokComposerContext {
+  sel: typeof TIKTOK_SELECTORS;
+  caption: string;
+  video: ImageAttachment;
+}
+
+function createTikTokComposerDriver(): ComposerDriver<TikTokComposerContext> {
+  return {
+    platform: 'tiktok',
+    prepare: async ({ text, images, dryRun }) => {
+      log.info(`TikTok runPost: dryRun=${dryRun} media=${images?.length ?? 0}`);
+      const video = images?.find((m) => m.type.startsWith('video/'));
+      if (!video) {
+        throw new Error(t('runtimeTikTokVideoRequired'));
+      }
+      const sel = await resolveSelectors('tiktok', TIKTOK_SELECTORS);
+      if (!dryRun) {
+        const postingUser = detectTikTokUser()?.match(/^@([\w.-]+)$/)?.[1];
+        try {
+          localStorage.removeItem('tutti:tiktok-latest-post');
+          // background も元の本文で照合するので、整形後の caption ではなく text を使う
+          localStorage.setItem('tutti:tiktok-pending-text-hash', hashCaptureText(text));
+          if (postingUser) localStorage.setItem('tutti:tiktok-pending-user', postingUser);
+          else localStorage.removeItem('tutti:tiktok-pending-user');
+        } catch { /* ignore storage failures */ }
+      }
+      return { sel, caption: buildTikTokCaption(text), video };
+    },
+    customCompose: composeTikTokPost,
+    settle: async (_ctx, { text }) => {
+      // 個別の post URL への遷移か、投稿 API から捕捉した URL を待つ。
+      // Studio の /tiktokstudio/content は投稿一覧であり、履歴の deep link として
+      // 保存してはいけない。一覧へ遷移した場合は 60s 待ち切らず、background が
+      // thumbnail link から /@user/video/<id> を補完する。
+      const settlement = await pollComposerSettlement({
+        timeoutMs: 60000,
+        intervalMs: 250,
+        findReceipt: () => findTikTokPostUrl(location.href, readTikTokCaptureRecord(), text),
+        isSettled: () => isTikTokContentListUrl(location.href),
+        timeoutErrorMessage: t('runtimePostUncertain'),
+      });
+      // v0.5.7: redirect 検知失敗時に throw しない (実投稿は landing しているケースあり)
+      return settlement.status === 'confirmed' ? settlement : { status: 'settled' };
+    },
+  };
+}
+
 async function runPost(
   text: string,
   images?: ImageAttachment[],
   dryRun?: boolean,
 ): Promise<PostResultMessage> {
-  log.info(`TikTok runPost: dryRun=${dryRun} media=${images?.length ?? 0}`);
-  const video = images?.find((m) => m.type.startsWith('video/'));
-  if (!video) {
-    throw new Error(t('runtimeTikTokVideoRequired'));
-  }
-  const sel = await resolveSelectors('tiktok', TIKTOK_SELECTORS);
-  const caption = buildTikTokCaption(text);
+  return await runComposerEngine(createTikTokComposerDriver(), { text, images, dryRun });
+}
 
+function readTikTokCaptureRecord(): string | null {
+  try {
+    return localStorage.getItem('tutti:tiktok-latest-post');
+  } catch {
+    return null;
+  }
+}
+
+async function composeTikTokPost(
+  { sel, caption, video }: TikTokComposerContext,
+  { dryRun }: ComposerRunInput,
+): Promise<void> {
   const steps: Step[] = [
     {
       // 動画 file input に inject。upload が始まり caption form が mount される
@@ -142,30 +203,6 @@ async function runPost(
     },
     dryRun,
   });
-
-  // dryRun でなければ個別の post URL への遷移を待つ。
-  // Studio の /tiktokstudio/content は投稿一覧であり、履歴の deep link として
-  // 保存してはいけない。一覧へ遷移した場合は background が thumbnail link から
-  // /@user/video/<id> を補完する。
-  let url: string | undefined;
-  if (!dryRun) {
-    // v0.5.7: redirect 検知失敗時に throw しない (実投稿は landing しているケースあり)
-    const captured = await waitForPostUrl([
-      /^https:\/\/(?:www\.)?tiktok\.com\/@[^/]+\/video\/\d+/,
-    ], 60000, 250, [
-      // 一覧へ遷移する variant は background が最新 video link を補完する。
-      // 個別 URL を 60s 待ち切らず、一覧描画の探索へ進む。
-      /^https:\/\/(?:www\.)?tiktok\.com\/tiktokstudio\/content/,
-    ]);
-    if (captured) url = captured;
-  }
-
-  return {
-    type: 'POST_RESULT',
-    platform: 'tiktok',
-    success: true,
-    url,
-  };
 }
 
 async function setTikTokCaption(
