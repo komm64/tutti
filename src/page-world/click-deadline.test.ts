@@ -21,6 +21,15 @@ describe('page-world click through the real message listener', () => {
     vi.restoreAllMocks();
   });
 
+  it('hands the page to the newest helper', async () => {
+    const page = window as unknown as { __tuttiRequestListener: unknown };
+    const previous = page.__tuttiRequestListener;
+    const removed = vi.spyOn(window, 'removeEventListener');
+    await startHelper();
+    expect(removed).toHaveBeenCalledWith('message', previous);
+    expect(page.__tuttiRequestListener).not.toBe(previous);
+  });
+
   it('leaves the page to an older helper that cannot be replaced', async () => {
     vi.stubGlobal('__tuttiRequestListener', undefined);
     const added = vi.spyOn(window, 'addEventListener');

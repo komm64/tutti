@@ -1155,10 +1155,6 @@ export default defineContentScript({
       }
     }
 
-    // 起動直後に hook をインストール(早ければ早いほど取りこぼしが少ない)
-    installUploadHook();
-    installPostCaptureObserver();
-
     const onRequest = (ev: MessageEvent): void => {
       if (ev.source !== window) return;
       const data = ev.data as Partial<InjectRequest> | undefined;
@@ -1206,5 +1202,10 @@ export default defineContentScript({
     }
     window.__tuttiRequestListener = onRequest;
     window.addEventListener('message', onRequest);
+
+    // 起動直後に hook をインストール(早ければ早いほど取りこぼしが少ない)。
+    // listener より後: hook が失敗しても、次の注入で listener を復旧できる。
+    installUploadHook();
+    installPostCaptureObserver();
   },
 });

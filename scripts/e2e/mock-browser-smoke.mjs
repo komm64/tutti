@@ -38,6 +38,7 @@ const fixtureImageData =
 
 const REPLACED_PAGE_TEXT = 'tutti mock replaced page';
 const mockMastodonPosts = [];
+let replacedPageLoads = 0;
 const OFFLINE_MARKER = 'tutti mock server: no such page';
 
 const selectedPlatforms = {
@@ -366,7 +367,10 @@ async function runMastodonSinglePostSmoke(ctx, extensionPage) {
   await sleep(4_000);
   worker.off('console', onConsole);
   assert(mockMastodonPosts.length === 1, `expected one Mastodon post, got ${mockMastodonPosts.length}`);
-  assert(injected.length > 0, 'one post, but the double script load was not reproduced');
+  assert(
+    injected.length > 0 && replacedPageLoads === 1,
+    `one post, but the double script load was not reproduced: injected=${injected.length} tabs=${replacedPageLoads}`,
+  );
   const { postingState } = await waitForBackgroundDone(extensionPage);
   assert(postingState.results?.[0]?.success, `Mastodon post failed: ${JSON.stringify(postingState.results)}`);
 }
@@ -386,6 +390,7 @@ function serveReplacedMastodonPage(request, response) {
   }
   if (url.searchParams.get('text') !== REPLACED_PAGE_TEXT) return false;
   const replaced = url.searchParams.has('replaced');
+  if (!replaced) replacedPageLoads += 1;
   // Slow enough that the background is already waiting for this first load.
   setTimeout(() => sendReplacedMastodonPage(response, replaced), replaced ? 0 : 500);
   return true;
