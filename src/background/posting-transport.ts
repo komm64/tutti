@@ -446,6 +446,8 @@ export function createPostingTransport(options: PostingTransportOptions) {
 
 /**
  * The shared post flow looks for the composer before it touches any media.
+ * Bluesky and Threads attach media in steps of their own before that flow;
+ * those steps ("prepare-composer") must stay out of this list.
  * The login step is only recorded when an account name is remembered.
  */
 function composerNeverAppeared(flow?: PostFlowTrace): boolean {

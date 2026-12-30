@@ -16,6 +16,7 @@ import {
 } from '../src/utils/post-capture-record';
 import { openReplyComposerIfOnPostPage } from '../src/utils/reply-compose';
 import { waitForCondition } from '../src/utils/dom';
+import { hasPostSubmissionStarted } from '../src/utils/post-submission-state';
 
 /**
  * GIF / 動画は upload API が 202 を返したあと server 側で変換処理が続く。処理中も
@@ -184,7 +185,7 @@ async function runPost(
     postButtonTimeoutMs: 30000,
     beforeSubmit: images?.length ? waitForMastodonMediaProcessed : undefined,
   }).catch((error: unknown) => {
-    if (!document.querySelector(sel.textarea)) logMissingComposer();
+    if (!hasPostSubmissionStarted() && !document.querySelector(sel.textarea)) logMissingComposer();
     throw error;
   });
 

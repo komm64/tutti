@@ -682,6 +682,7 @@ describe('platform poster transport boundaries', () => {
     ['retries', 'verify-compose', 'verify-login', 2],
     ['retries', 'verify-compose', undefined, 2],
     ['does not retry', 'verify-compose', 'verify-media', 1],
+    ['does not retry', 'verify-compose', 'prepare-composer', 1],
     ['does not retry', 'attach-media', 'verify-compose', 1],
   ] as const)(
     '%s an image post that failed at %s after %s',
