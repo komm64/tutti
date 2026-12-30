@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // Open Bluesky intent URL fresh, inject Tutti's post-flow logic equivalent and trace each step.
 import puppeteer from 'puppeteer-core';
 const browser = await puppeteer.connect({ browserURL: 'http://localhost:9222' });

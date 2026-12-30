@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // DeviantArt の "Deviation" upload flow を深堀り probe する。
 // /studio?new=1 → "Deviation" ボタンを click → modal/page の DOM を取る。
 import puppeteer from 'puppeteer-core';

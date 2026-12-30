@@ -31,6 +31,9 @@ import {
   loadE2eFixture,
   resolveCdpEndpoint,
 } from './cdp-harness.mjs';
+import { guardLivePreview } from './real-post-guard.mjs';
+
+await guardLivePreview(['tiktok'], 'cdp-attach-tiktok');
 
 const cdpEndpoint = resolveCdpEndpoint();
 console.log(`[tiktok-cdp] connecting to ${cdpEndpoint}`);

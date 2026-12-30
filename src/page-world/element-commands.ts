@@ -3,6 +3,8 @@ export interface ElementCommandRequest {
   selector: string;
   tags?: string[];
   texts?: string[];
+  /** A click handled at or after this time is refused. */
+  deadlineAt?: number;
 }
 
 export interface ElementCommandResponse<Source extends string> {
@@ -147,6 +149,9 @@ export async function handleClickCommand<Source extends string>(
   const root = options.root ?? document;
   const hostname = options.hostname ?? location.hostname;
   const texts = request.texts ?? [];
+  if (request.deadlineAt !== undefined && Date.now() >= request.deadlineAt) {
+    return { source, id: request.id, ok: false, error: 'post deadline passed' };
+  }
   for (const part of request.selector.split(',').map((value) => value.trim()).filter(Boolean)) {
     for (const element of root.querySelectorAll<HTMLElement>(part)) {
       if (texts.length > 0 && !clickTextMatches(element, texts)) continue;

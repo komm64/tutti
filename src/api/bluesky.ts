@@ -64,6 +64,7 @@ export interface BlueskyReplyTarget {
 export interface BlueskyThreadPostInput {
   chunks: string[];
   images?: ApiPostInput['images'];
+  signal?: AbortSignal;
 }
 
 async function createSession(creds: BlueskyCredentials): Promise<Session> {
@@ -320,6 +321,7 @@ export async function postThreadViaSession(
       {
         text: input.chunks[index]!,
         images: index === 0 ? input.images : undefined,
+        signal: input.signal,
       },
       replyTarget,
     );
@@ -426,6 +428,7 @@ export async function postViaSession(
       };
     }
 
+    input.signal?.throwIfAborted();
     recordRequestInFlight = true;
     const createRes = await fetch(`${pds}/xrpc/com.atproto.repo.createRecord`, {
       method: 'POST',

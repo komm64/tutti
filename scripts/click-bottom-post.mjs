@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // 現在の Pixiv 画面で bottom Post button を直接 click して submit が走るか確認
 import { WebSocket } from 'ws';
 

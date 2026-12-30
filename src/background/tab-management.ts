@@ -10,6 +10,7 @@ import { PageLoadTimeoutError } from './page-load-timeout-error';
 import { log } from '../utils/logger';
 import { t } from '../utils/i18n';
 import { waitForWebActionPacing } from '../utils/web-action-pacing';
+import { readTabAccountStop } from './tab-account-stop';
 import { retryTransientTabAction } from './tab-action-retry';
 
 /** 既存 / 新規どちらでも、 tab 内 content script の準備が整うまでの猶予 */
@@ -68,10 +69,10 @@ export async function openOrFocusTab(
   const focusWindow = options.focusWindow ?? active;
   const targetWindowId = options.targetWindowId;
   const existing = reuseExistingTab
-    ? (await browser.tabs.query(
+    ? await findReusableTab(
+      composeUrl,
+      matchUrl,
       typeof targetWindowId === 'number' ? { windowId: targetWindowId } : {},
-    )).find(
-      (t) => typeof t.url === 'string' && matchUrl(t.url),
     )
     : undefined;
 
@@ -116,6 +117,7 @@ export async function openOrFocusTab(
       await restoreRequestedWindowFocus(options, existing.windowId);
     }
     await retryPreSubmitLoadWait(
+      existingTabId,
       () => waitForTabUrlReady(existingTabId, composeUrl, options.relaxedComposeUrlReady === true),
       options,
       () => retryTransientTabAction('retry SNS tab navigation', () => (
@@ -157,6 +159,7 @@ export async function openOrFocusTab(
   }
   try {
     await retryPreSubmitLoadWait(
+      createdTabId,
       () => waitForTabComplete(createdTabId),
       options,
       () => retryTransientTabAction('reload SNS tab after load timeout', () => (
@@ -176,6 +179,37 @@ export async function openOrFocusTab(
   }
   await sleep(READY_DELAY_MS);
   return { tab: created, wasCreated: true };
+}
+
+async function findReusableTab(
+  composeUrl: string,
+  matchUrl: (url: string) => boolean,
+  query: Browser.tabs.QueryInfo,
+): Promise<Browser.tabs.Tab | undefined> {
+  for (const tab of await browser.tabs.query(query)) {
+    if (typeof tab.url !== 'string' || !matchUrl(tab.url)) continue;
+    // A tab already at the compose URL is used without navigating, so a page
+    // served as HTTP 429 would keep reporting a rate limit that has ended.
+    if (tab.url === composeUrl && await wasServedRateLimited(tab.id)) continue;
+    return tab;
+  }
+  return undefined;
+}
+
+async function wasServedRateLimited(tabId: number | undefined): Promise<boolean> {
+  if (typeof tabId !== 'number') return false;
+  try {
+    const [injection] = await browser.scripting.executeScript({
+      target: { tabId },
+      injectImmediately: true, // do not wait for a tab that is stuck loading
+      func: () => (
+        performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
+      )?.responseStatus === 429,
+    });
+    return injection?.result === true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -306,6 +340,7 @@ function waitForTabUrlReady(tabId: number, expectedUrl: string, relaxedComposeUr
 }
 
 async function retryPreSubmitLoadWait(
+  tabId: number,
   wait: () => Promise<void>,
   options: OpenOrFocusTabOptions,
   retryNavigation: () => Promise<unknown>,
@@ -316,7 +351,11 @@ async function retryPreSubmitLoadWait(
       await wait();
       return;
     } catch (e) {
-      if (!(e instanceof PageLoadTimeoutError) || attempt >= maxRetries) throw e;
+      if (!(e instanceof PageLoadTimeoutError)) throw e;
+      // Redirected to a login or challenge page: hand the tab to the caller,
+      // which reports it, instead of loading the compose URL again.
+      if (await readTabAccountStop(tabId)) return;
+      if (attempt >= maxRetries) throw e;
       log.warn(`SNS tab load timed out before submit; retrying navigation (${attempt + 1}/${maxRetries})`);
       await retryNavigation();
       await sleep(options.loadRetryDelayMs ?? DEFAULT_LOAD_RETRY_DELAY_MS);

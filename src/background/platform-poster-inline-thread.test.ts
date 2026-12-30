@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
     platform: PlatformId,
     chunks: string[],
     images?: ImageAttachment[],
+    signal?: AbortSignal,
   ) => Promise<ApiPostResult | 'no-credentials'>>(
     async () => 'no-credentials',
   ),
@@ -220,6 +221,7 @@ describe('Bluesky inline thread orchestration', () => {
       },
     });
     const text = 'a'.repeat(400);
+    const { signal } = new AbortController();
 
     const result = await poster.postToPlatform(
       'bluesky',
@@ -228,6 +230,7 @@ describe('Bluesky inline thread orchestration', () => {
       undefined,
       undefined,
       true,
+      { signal },
     );
 
     expect(result).toMatchObject({
@@ -237,6 +240,7 @@ describe('Bluesky inline thread orchestration', () => {
       url: 'https://bsky.app/profile/alice.test/post/final',
     });
     expect(mocks.tryApiThreadPath).toHaveBeenCalledOnce();
+    expect(mocks.tryApiThreadPath.mock.calls[0]?.[3]).toBe(signal);
     const [, chunks] = mocks.tryApiThreadPath.mock.calls[0]!;
     expect(chunks.length).toBeGreaterThan(1);
     expect(mocks.openOrFocusTab).not.toHaveBeenCalled();

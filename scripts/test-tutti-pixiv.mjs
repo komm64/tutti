@@ -2,6 +2,9 @@
 import puppeteer from 'puppeteer-core';
 import { connectPuppeteerCdp, disconnectCdp, resolveExtensionId } from './e2e/cdp-harness.mjs';
 import { writeFileSync, appendFileSync } from 'fs';
+import { guardLivePreview } from './e2e/real-post-guard.mjs';
+
+await guardLivePreview(['pixiv'], 'test-tutti-pixiv');
 
 const LOG = 'scripts/pixiv-test.log';
 writeFileSync(LOG, `=== ${new Date().toISOString()} ===\n`);

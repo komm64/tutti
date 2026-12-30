@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // v2: attach to existing Tumblr tab (opened via CDP HTTP) instead of newPage().
 import puppeteer from 'puppeteer-core';
 import { writeFileSync } from 'fs';

@@ -16,6 +16,7 @@ import {
 import { resolveSelectors } from '../src/utils/selector-overrides';
 import { bootstrapContentScript } from '../src/utils/content-script-bootstrap';
 import { clickElementInMainWorld, dropImages, injectImages, injectTextIntoElement } from '../src/utils/image';
+import { detectPageAccountStop } from '../src/utils/account-stop-result';
 import { t } from '../src/utils/i18n';
 import { markPostSubmissionStarted } from '../src/utils/post-submission-state';
 import { clickElementWithPacing, waitForWebActionPacing } from '../src/utils/web-action-pacing';
@@ -408,6 +409,7 @@ async function attachBlueskyMedia(
       lastError = e;
       const message = e instanceof Error ? e.message : String(e);
       log.warn(`Bluesky: media attach via ${strategy} failed: ${message}`);
+      if (detectPageAccountStop(message)) throw e;
       if (hasVideo && hasBlueskyMediaPreview()) {
         log.warn(`Bluesky: media preview detected after ${strategy} failure; continuing`);
         return;

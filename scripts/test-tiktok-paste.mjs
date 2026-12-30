@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 import { listCdpTargets, RawCdpClient } from './e2e/cdp-harness.mjs';
 
 const tabs = await listCdpTargets();

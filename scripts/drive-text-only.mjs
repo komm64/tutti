@@ -1,4 +1,7 @@
 import puppeteer from 'puppeteer-core';
+import { guardRealPostRequest } from './e2e/real-post-guard.mjs';
+
+await guardRealPostRequest(['x', 'bluesky', 'threads', 'mastodon', 'misskey', 'tumblr'], 'drive-text-only');
 
 const EXT_ID = 'dophemlpjldcejjdjefpjbgngodopkfe';
 const browser = await puppeteer.connect({ browserURL: 'http://localhost:9222' });

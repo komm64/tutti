@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // YouTube Shorts upload を probe。studio.youtube.com 経由。
 import { WebSocket } from 'ws';
 import { writeFileSync, appendFileSync } from 'fs';

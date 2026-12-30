@@ -9,9 +9,11 @@
 
 import { describe, it, expect } from 'vitest';
 import { postViaApi } from '../../src/api/mastodon';
+import { guardRealPostRequest } from '../e2e/real-post-guard.mjs';
 import { envSkipIf, testText } from './_lib';
 
 const SKIP = envSkipIf('E2E_MASTODON_INSTANCE', 'E2E_MASTODON_TOKEN');
+if (!SKIP) await guardRealPostRequest(['mastodon'], 'e2e-api');
 
 async function deleteMastodonStatus(
   instance: string,

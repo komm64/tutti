@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // Capture ALL network requests during Bluesky / Threads image attach to find
 // the actual upload URLs (so we can extend our regex).
 import puppeteer from 'puppeteer-core';

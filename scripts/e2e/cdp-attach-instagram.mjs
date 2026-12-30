@@ -19,6 +19,9 @@ import {
   resolveCdpEndpoint,
   resolveExtensionId,
 } from './cdp-harness.mjs';
+import { guardLivePreview, guardRealPostRequest } from './real-post-guard.mjs';
+
+await (process.env.IG_AUTOPOST === '1' ? guardRealPostRequest : guardLivePreview)(['instagram'], 'cdp-attach-instagram');
 
 const cdpEndpoint = resolveCdpEndpoint();
 console.log(`[ig-cdp] connecting to ${cdpEndpoint}`);

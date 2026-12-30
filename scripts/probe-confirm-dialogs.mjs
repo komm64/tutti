@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // Probe: what buttons appear in Mastodon's alt-text + Tumblr's no-tags dialogs?
 // Strategy: open each compose dialog, attach image (Mastodon) or text-only with no tag (Tumblr),
 // click Post, and snapshot the dialog buttons that appear.

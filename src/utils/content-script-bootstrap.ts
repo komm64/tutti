@@ -34,9 +34,11 @@ import type {
   PlatformId,
   PostResultMessage,
 } from '../messages';
+import { PREVIOUS_POST_RUNNING_STEP } from '../messages/posting';
 import { initLogLevelFromSettings, log } from './logger';
 import { buildDiagnosis } from './diagnose';
 import { detectAndReportUser } from './user-detect';
+import { detectPageAccountStop, withPageAccountStop } from './account-stop-result';
 import { t } from './i18n';
 import { decodeMessage } from './message-decoder';
 import {
@@ -81,10 +83,26 @@ export interface BootstrapOptions<S extends Record<string, string>> {
   ) => boolean | undefined;
 }
 
+/**
+ * The background injects the page script when no receiver answers. The page may
+ * just have been loading, so the manifest's own copy can start as well. Both
+ * would receive the same request and post it twice.
+ * After an extension update Chrome starts a fresh script world without this
+ * marker. Should a dead copy's marker ever remain, it has no runtime id.
+ */
+function claimPage(): boolean {
+  const page = globalThis as { __tuttiPageScriptRuntime?: { id?: string } };
+  if (page.__tuttiPageScriptRuntime?.id) return false;
+  page.__tuttiPageScriptRuntime = browser.runtime;
+  return true;
+}
+
 export function bootstrapContentScript<S extends Record<string, string>>(
   opts: BootstrapOptions<S>,
 ): void {
   const { platform, displayName, selectors, detectUser, runPost, extraHandler } = opts;
+  if (!claimPage()) return;
+  let realPostRunning = false;
 
   browser.runtime.onMessage.addListener((rawMsg, _sender, sendResponse) => {
     const msg = decodeMessage(rawMsg);
@@ -123,10 +141,42 @@ export function bootstrapContentScript<S extends Record<string, string>>(
     // POST_TO_PLATFORM: 当 SNS 宛のものを runPost で処理
     if (msg.type !== 'POST_TO_PLATFORM' || msg.platform !== platform) return;
 
+    // A preview can reuse the tab of a real post that timed out. Starting it
+    // would replace that post's deadline and let the old run click.
+    if (realPostRunning) {
+      sendResponse({
+        type: 'POST_RESULT',
+        platform,
+        success: false,
+        flow: {
+          mode: msg.dryRun ? 'preview' : 'post',
+          submitReached: false,
+          failedStep: PREVIOUS_POST_RUNNING_STEP,
+        },
+        error: t('runtimeSnsPageNoResponse'),
+      } satisfies PostResultMessage);
+      return;
+    }
+    const isRealPost = msg.dryRun !== true;
+    if (isRealPost) realPostRunning = true;
+
     void (async () => {
-      resetPostSubmissionState();
+      resetPostSubmissionState(msg.deadlineAt);
       const hideStatusBanner = showPostingStatusBanner(displayName, msg.dryRun === true);
       try {
+        const stop = detectPageAccountStop();
+        if (stop) {
+          markPostStepFailed('verify-login');
+          log.warn(`${platform}: page is not ready for posting: ${stop.error}`);
+          sendResponse({
+            type: 'POST_RESULT',
+            platform,
+            success: false,
+            ...stop,
+            flow: getPostSubmissionTrace({ mode: msg.dryRun ? 'preview' : 'post' }),
+          } satisfies PostResultMessage);
+          return;
+        }
         // v0.4.83: multi-account 誤爆 guard。 popup が想定していた user
         // (msg.expectedUser) と post 直前の active user を比較し、 別 account に
         // 切替わってたら abort。 detection が null (= 未検出 / 検出失敗) の場合は
@@ -163,7 +213,7 @@ export function bootstrapContentScript<S extends Record<string, string>>(
           msg.textChunks,
           msg.expectedUser,
         );
-        sendResponse({
+        sendResponse(withPageAccountStop({
           ...result,
           flow: {
             ...getPostSubmissionTrace({
@@ -172,12 +222,12 @@ export function bootstrapContentScript<S extends Record<string, string>>(
             ...result.flow,
             submitReached: result.flow?.submitReached ?? getPostSubmissionTrace().submitReached,
           },
-        } satisfies PostResultMessage);
+        }));
       } catch (err) {
         markPostStepFailed();
         const message = err instanceof Error ? err.message : String(err);
         log.warn(`${platform}: POST_TO_PLATFORM failed: ${message}`);
-        sendResponse({
+        sendResponse(withPageAccountStop({
           type: 'POST_RESULT',
           platform,
           success: false,
@@ -187,8 +237,9 @@ export function bootstrapContentScript<S extends Record<string, string>>(
             mode: msg.dryRun ? 'preview' : 'post',
           }),
           error: message,
-        } satisfies PostResultMessage);
+        }));
       } finally {
+        if (isRealPost) realPostRunning = false;
         hideStatusBanner();
       }
     })();

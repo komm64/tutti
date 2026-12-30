@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // Pixiv compose タブの live state を 2 秒おきに snapshot して出力する。
 // newPage() は使わない (puppeteer が詰まる原因)。既存タブを取るだけ。
 // 投稿テスト中に並走させて、Tutti のどのステップが効いてどこで詰まるか見る。

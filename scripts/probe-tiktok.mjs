@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // TikTok upload page を probe。/tiktokstudio/upload か /upload を試す。
 import { WebSocket } from 'ws';
 import { writeFileSync, appendFileSync } from 'fs';

@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // Probe Instagram's web compose flow.
 // Pre-req: launch-test-brave.cmd で Brave 起動 + Instagram にログイン済み。
 //

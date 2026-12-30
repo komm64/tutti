@@ -194,9 +194,12 @@
   "uiLanguageHint": { "message": "Přepíše lokalizaci prohlížeče pouze pro UI Tutti." },
   "runtimePixivSecurityPrompt": { "message": "Tutti: Dokončete CAPTCHA na kartě $PLATFORM$. Publikování bude automaticky pokračovat.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "runtimePixivSecurityResuming": { "message": "Bezpečnostní kontrola dokončena. Publikuji..." },
-  "runtimePixivSecurityTimeout": { "message": "Pixiv: bezpečnostní kontrola nebyla dokončena do 5 minut" },
+  "runtimePixivSecurityTimeout": { "message": "Pixiv: bezpečnostní kontrola nebyla dokončena včas" },
   "userActionRequiredNotifyTitle": { "message": "Tutti vyžaduje váš zásah" },
   "userActionRequiredCaptcha": { "message": "Dokončete CAPTCHA na kartě $PLATFORM$. Publikování bude automaticky pokračovat.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "Dokončete potvrzení na kartě $PLATFORM$. Publikování bude automaticky pokračovat.", "placeholders": { "PLATFORM": { "content": "$1" } } },
-  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky: potvrzení nebylo dokončeno do 5 minut" }
+  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky: potvrzení nebylo dokončeno do 5 minut" },
+  "failureReasonAccountRestricted": { "message": "Tento účet může být uzamčen nebo pozastaven" },
+  "failureGuidanceAccountRestricted": { "message": "Otevřete $PLATFORM$ v prohlížeči a zkontrolujte stav účtu. Tutti se zastavil a nebude to automaticky zkoušet znovu.", "placeholders": { "PLATFORM": { "content": "$1" } } },
+  "responsibleUseDialogPageOperation": { "message": "Tutti ovládá stránku webu za vás. Některé služby mohou účty používající takové nástroje omezit nebo pozastavit. Používejte jej podle vlastního uvážení." }
 }

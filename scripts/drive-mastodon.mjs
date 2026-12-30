@@ -1,6 +1,9 @@
 // Drive Mastodon-only post via popup with dry-run, capture all logs to find where it stops.
 import puppeteer from 'puppeteer-core';
 import { writeFileSync } from 'fs';
+import { guardRealPostRequest } from './e2e/real-post-guard.mjs';
+
+await guardRealPostRequest(['mastodon'], 'drive-mastodon');
 
 const EXT_ID = 'dophemlpjldcejjdjefpjbgngodopkfe';
 const browser = await puppeteer.connect({ browserURL: 'http://localhost:9222' });

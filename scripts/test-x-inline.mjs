@@ -1,6 +1,9 @@
 // Verify v0.3.8: X uses home inline compose, no modal.
 import puppeteer from 'puppeteer-core';
 import { connectPuppeteerCdp, disconnectCdp, resolveExtensionId } from './e2e/cdp-harness.mjs';
+import { guardRealPostRequest } from './e2e/real-post-guard.mjs';
+
+await guardRealPostRequest(['x'], 'test-x-inline');
 const browser = await connectPuppeteerCdp({ puppeteer, browserURL: 'http://localhost:9222', protocolTimeout: 60000 });
 const EXT_ID = await resolveExtensionId(browser);
 

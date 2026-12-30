@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // 失敗した Pixiv post 後の state を inspect。
 // どの Post button が submit か、エラーが出てるか、form validity 等。
 import puppeteer from 'puppeteer-core';

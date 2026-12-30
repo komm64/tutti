@@ -194,9 +194,12 @@
   "uiLanguageHint": { "message": "Überschreibt die Browser-Locale nur für Tuttis eigene UI. Betrifft nur Popup, Side Panel und Optionen; nicht die sozialen Netzwerke selbst." },
   "runtimePixivSecurityPrompt": { "message": "Tutti: Schließe das CAPTCHA im Tab $PLATFORM$ ab. Das Veröffentlichen wird automatisch fortgesetzt.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "runtimePixivSecurityResuming": { "message": "Sicherheitsprüfung abgeschlossen. Veröffentlichung läuft..." },
-  "runtimePixivSecurityTimeout": { "message": "Pixiv: Die Sicherheitsprüfung wurde nicht innerhalb von 5 Minuten abgeschlossen" },
+  "runtimePixivSecurityTimeout": { "message": "Pixiv: Die Sicherheitsprüfung wurde nicht rechtzeitig abgeschlossen" },
   "userActionRequiredNotifyTitle": { "message": "Tutti benötigt deine Eingabe" },
   "userActionRequiredCaptcha": { "message": "Schließe das CAPTCHA im Tab $PLATFORM$ ab. Das Veröffentlichen wird automatisch fortgesetzt.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "Schließe die Bestätigung im Tab $PLATFORM$ ab. Das Veröffentlichen wird automatisch fortgesetzt.", "placeholders": { "PLATFORM": { "content": "$1" } } },
-  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky: Die Bestätigung wurde nicht innerhalb von 5 Minuten abgeschlossen" }
+  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky: Die Bestätigung wurde nicht innerhalb von 5 Minuten abgeschlossen" },
+  "failureReasonAccountRestricted": { "message": "Dieses Konto ist möglicherweise gesperrt" },
+  "failureGuidanceAccountRestricted": { "message": "Öffne $PLATFORM$ im Browser und prüfe den Status des Kontos. Tutti hat angehalten und versucht es nicht automatisch erneut.", "placeholders": { "PLATFORM": { "content": "$1" } } },
+  "responsibleUseDialogPageOperation": { "message": "Tutti bedient die Seite der Website für dich. Manche Dienste können Konten, die solche Tools verwenden, einschränken oder sperren. Nutze es nach eigenem Ermessen." }
 }

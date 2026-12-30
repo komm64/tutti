@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // Check if logged into Tumblr in the running test Chrome.
 import puppeteer from 'puppeteer-core';
 

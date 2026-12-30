@@ -266,7 +266,12 @@ export function createNextPostOrchestrator(options: PostOrchestratorOptions) {
     postOptions: PostExecutionOptions = {},
   ): Promise<PostResultMessage> {
     if (autoPost && postOptions.transportPolicy !== 'dom-only') {
-      const apiResult = await tryApiThreadPath(adapter.id, chunks, images);
+      const apiResult = await tryApiThreadPath(
+        adapter.id,
+        chunks,
+        images,
+        postOptions.signal,
+      );
       const apiOutcome = resolveApiPostOutcome(adapter.id, apiResult, {
         mode: 'post',
         submitReached: false,

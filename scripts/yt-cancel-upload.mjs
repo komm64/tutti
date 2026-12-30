@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 import { WebSocket } from 'ws';
 const r = await fetch('http://localhost:9222/json/list');
 const tabs = await r.json();

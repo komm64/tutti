@@ -3,6 +3,9 @@
 import puppeteer from 'puppeteer-core';
 import { connectPuppeteerCdp, disconnectCdp, resolveExtensionId } from './e2e/cdp-harness.mjs';
 import { writeFileSync, appendFileSync, readFileSync } from 'fs';
+import { guardRealPostRequest } from './e2e/real-post-guard.mjs';
+
+await guardRealPostRequest(['pixiv'], 'real-post-pixiv');
 
 const LOG = 'scripts/realpost-pixiv.log';
 writeFileSync(LOG, `=== ${new Date().toISOString()} ===\n`);

@@ -70,7 +70,7 @@ with a real post.
 
 | network | preview (dry-run) | autoPost real | last verified | notes |
 |---|:---:|:---:|---|---|
-| X | ✅ | ✅ | v0.3.8 | inline compose path (P11) |
+| X | ✅ | ⚠️ pending | v0.3.8 | inline compose path (P11). The rejection check (#233) and the ComposerEngine move (#239) are not verified on x.com: the test account is suspended |
 | Bluesky | ✅ | ✅ | v0.4.x (P11) | DOM + API both |
 | Threads | ✅ | ✅ | v0.4.x (P11) | aria-label fallback |
 | Mastodon | ✅ | ✅ | v0.4.x (P11) | with confirmDialog alt-text auto-approval |

@@ -57,6 +57,42 @@ describe('openOrFocusTab reuseExistingTab option', () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
+  it('does not reuse a compose tab that was served as HTTP 429', async () => {
+    const composeUrl = 'https://social.example/compose';
+    const tabs = [
+      { id: 1, url: composeUrl, status: 'complete' },
+      { id: 2, url: composeUrl, status: 'complete' },
+    ];
+    const rateLimited = new Set([1, 2]);
+    const create = vi.fn(async () => {
+      tabs.push({ id: 3, url: composeUrl, status: 'complete' });
+      return tabs[2];
+    });
+    vi.stubGlobal('browser', {
+      tabs: {
+        query: vi.fn(async () => [...tabs]),
+        create,
+        get: vi.fn(async () => tabs[2]),
+        onUpdated: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+      scripting: {
+        executeScript: vi.fn(async ({ target, func }: { target: { tabId: number }; func: () => unknown }) => {
+          vi.stubGlobal('performance', {
+            ...performance,
+            getEntriesByType: () => [{ responseStatus: rateLimited.has(target.tabId) ? 429 : 200 }],
+          });
+          vi.stubGlobal('document', { readyState: 'complete', body: {} });
+          return [{ result: func() }];
+        }),
+      },
+    });
+    const open = () => openOrFocusTab(composeUrl, (url) => url === composeUrl, false);
+
+    expect(await open()).toEqual({ tab: tabs[2], wasCreated: true });
+    expect(await open()).toEqual({ tab: tabs[2], wasCreated: false });
+    expect(create).toHaveBeenCalledOnce();
+  });
+
   it('retries transient Chrome tab locks when navigating an existing tab', async () => {
     const composeUrl = 'https://x.com/compose/post?text=hello';
     const readyTab = { id: 1, url: composeUrl, status: 'complete', windowId: 10 };
@@ -154,5 +190,34 @@ describe('openOrFocusTab reuseExistingTab option', () => {
     });
     expect(updateWindow).toHaveBeenCalledWith(7, { focused: true });
     expect(updateTab).toHaveBeenCalledWith(3, { active: true });
+  });
+
+  it('does not reload a slow tab that was sent to a login page', async () => {
+    vi.useFakeTimers();
+    try {
+      const loading = { id: 4, url: 'https://social.example/login', status: 'loading' };
+      const reload = vi.fn();
+      vi.stubGlobal('browser', {
+        ...(globalThis as { browser?: object }).browser,
+        tabs: {
+          create: vi.fn(async () => loading),
+          get: vi.fn(async () => loading),
+          reload,
+          onUpdated: { addListener: vi.fn(), removeListener: vi.fn() },
+        },
+        scripting: { executeScript: vi.fn(async () => [{ result: false }]) },
+      });
+
+      const pending = openOrFocusTab('https://social.example/compose', () => true, false, {
+        reuseExistingTab: false,
+        loadRetries: 2,
+      });
+      await vi.runAllTimersAsync();
+
+      expect(await pending).toEqual({ tab: loading, wasCreated: true });
+      expect(reload).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

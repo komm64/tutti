@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // Send postMessage directly to MAIN-world helper (no popup, no content script).
 // Verifies whether the helper itself can inject + trigger Mastodon's reaction.
 import puppeteer from 'puppeteer-core';

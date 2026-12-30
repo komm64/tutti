@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // Probe Pixiv's upload form to determine multi-step flow shape and selectors.
 //
 // Pre-req: launch-test-brave.cmd で Brave 起動 + Pixiv にログインしておく。

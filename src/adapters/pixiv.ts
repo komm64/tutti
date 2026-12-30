@@ -54,7 +54,11 @@ export const PIXIV_SELECTORS = {
   /** caption textarea (optional) */
   captionTextarea: 'textarea[name="comment"]',
   /** tag input (required)。Enter で 1 tag 確定 → input がクリアされて次が打てる */
-  tagInput: 'input[placeholder="Tags"][maxlength="30"]',
+  tagInput:
+    'input[placeholder="Tags"][maxlength="30"],' +
+    // placeholder は UI 言語で変わる (tutti-issues#146)。name が無く 30 字上限の
+    // text input は form 内で tag 欄だけ
+    'input[type="text"][maxlength="30"]:not([name])',
   /**
    * Visible to (x_restrict) radio group。 必須項目だが Pixiv default 未選択。
    * Tutti は Settings.pixivVisibility ('general' default) で切替。

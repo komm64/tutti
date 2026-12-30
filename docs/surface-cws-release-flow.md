@@ -151,7 +151,7 @@ minimum gate before committing a posting-related change:
 ```powershell
 $env:E2E_CDP = 'http://127.0.0.1:9223'
 $env:E2E_EXTENSION_ID = '<returned-extension-id>'
-node scripts/e2e/surface-posting-matrix.mjs --mode preview --repeat 2
+node scripts/e2e/surface-posting-matrix.mjs --mode preview --platforms <approved-sns> --cases <case>
 ```
 
 `misskey.io` is retired from the required live-account gate. The default
@@ -161,7 +161,7 @@ probed with `--platforms misskey` when the owner explicitly requests it.
 If a platform hangs, keep the failure visible instead of waiting indefinitely:
 
 ```powershell
-node scripts/e2e/surface-posting-matrix.mjs --mode preview --repeat 2 --case-timeout-ms 360000
+node scripts/e2e/surface-posting-matrix.mjs --mode preview --platforms <approved-sns> --cases <case> --case-timeout-ms 360000
 ```
 
 The report is checkpointed after every iteration. If a grouped request still
@@ -185,23 +185,17 @@ captured post URL:
 node scripts/e2e/surface-posting-matrix.mjs --mode post --cases text-image --platforms bluesky,threads
 ```
 
-Real posts are rate-limited per SNS by `scripts/e2e/real-post-guard.mjs`: at
-most 3 requests per rolling 24h and at least 30 minutes between two requests
-(the script waits). The ledger lives outside the repo
-(`%LOCALAPPDATA%	utti-e2eeal-post-ledger.json`, override with
-`TUTTI_REAL_POST_LEDGER`). A run that would exceed the cap fails before posting
-anything. Do not work around it: automated bursts got the X test account
-permanently read-only and the Misskey account flagged as a bot (2026-11-19).
-`--allow-post-burst` skips the limits only when the user explicitly asked for
-it. Cover the remaining shapes with the preview matrix, and spread further real
-posts over later days.
+Every live run, previews included, needs the owner's recorded approval first; the
+scripts refuse to start without it. See "Live SNS Accounts" in
+`docs/project-ground-rules.md`. There is no override. The commands on this page
+are for an approved run only.
 
 The matrix writes a pasteable JSON report to
 `.tmp/surface-posting-matrix-last.json` by default. Override it when collecting
 release evidence:
 
 ```powershell
-node scripts/e2e/surface-posting-matrix.mjs --mode preview --repeat 2 --summary-json .tmp/surface-preview-vX.Y.Z.json
+node scripts/e2e/surface-posting-matrix.mjs --mode preview --platforms <approved-sns> --cases <case> --summary-json .tmp/surface-preview-vX.Y.Z.json
 ```
 
 For URL capture checks:
@@ -227,7 +221,7 @@ The flag rejects preview mode, multiple cases/platforms, and repeated posts.
 For the X three-part text regression (`tutti-issues#97`):
 
 ```powershell
-node scripts/e2e/surface-posting-matrix.mjs --mode preview --platforms x --cases text-thread-three --repeat 2 --summary-json C:\CodexTemp\tutti\<task>\x-thread-preview.json
+node scripts/e2e/surface-posting-matrix.mjs --mode preview --platforms x --cases text-thread-three --summary-json C:\CodexTemp\tutti\<task>\x-thread-preview.json
 ```
 
 This case uses 798 characters without media and checks all three numbered
@@ -239,7 +233,7 @@ verify all three published chunks at the captured URL before uploading.
 Also run the native-hidden regression with no other Playwright connection:
 
 ```powershell
-node scripts/e2e/surface-x-hidden-thread.mjs --repeat 2 --summary-json C:\CodexTemp\tutti\<task>\x-hidden.json
+node scripts/e2e/surface-x-hidden-thread.mjs --repeat 1 --summary-json C:\CodexTemp\tutti\<task>\x-hidden.json
 ```
 
 This Puppeteer-only preview keeps the actual X tab inactive from navigation

@@ -11,6 +11,7 @@ import { resolveSelectors } from '../src/utils/selector-overrides';
 import { bootstrapContentScript } from '../src/utils/content-script-bootstrap';
 import { getPostSubmissionStartedAt } from '../src/utils/post-submission-state';
 import { isMisskeyComposePresent, isMisskeySignInRequiredPage } from '../src/utils/misskey-page-state';
+import { detectPageAccountStop } from '../src/utils/account-stop-result';
 import { t } from '../src/utils/i18n';
 import { fetchMisskeyRecentNoteUrl } from '../src/utils/misskey-recent-note-url';
 
@@ -92,6 +93,7 @@ async function runPost(
     return buildMisskeySignInRequiredResult(dryRun);
   }
 
+  const stopWatchingNotes = dryRun ? undefined : watchNoteRequest();
   await executePostFlow({
     prefillsViaUrl: misskeyAdapter.prefillsViaUrl,
     textareaSelector: sel.textarea,
@@ -112,7 +114,13 @@ async function runPost(
       () => isMisskeyDraftOpen(text) ? null : true,
       { timeoutMs: 30_000, intervalMs: 500 },
     );
-    if (!closed && isMisskeyDraftOpen(text)) {
+    const noteRequested = stopWatchingNotes?.();
+    // Click again only when the first click was lost. Once the server has
+    // answered (429, suspended account, ...), a second request must not follow.
+    if (
+      !closed && isMisskeyDraftOpen(text) &&
+      !noteRequested && !detectPageAccountStop()
+    ) {
       await clickElementInMainWorld('button, [role="button"]', ['投稿', 'ノート', 'Note', 'Post', 'Submit']);
     }
   }
@@ -130,6 +138,21 @@ async function runPost(
     platform: 'misskey',
     success: true,
     url,
+  };
+}
+
+/** Returns a function that stops watching and tells whether a note was sent. */
+function watchNoteRequest(): () => boolean {
+  let requested = false;
+  const check = (entries: PerformanceEntryList): void => {
+    requested ||= entries.some((entry) => /\/api\/notes\/create(?:\?|$)/.test(entry.name));
+  };
+  const observer = new PerformanceObserver((list) => check(list.getEntries()));
+  observer.observe({ type: 'resource' });
+  return () => {
+    check(observer.takeRecords());
+    observer.disconnect();
+    return requested;
   };
 }
 

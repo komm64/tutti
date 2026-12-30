@@ -9,9 +9,11 @@
 
 import { describe, it, expect } from 'vitest';
 import { postViaApi } from '../../src/api/misskey';
+import { guardRealPostRequest } from '../e2e/real-post-guard.mjs';
 import { envSkipIf, testText } from './_lib';
 
 const SKIP = envSkipIf('E2E_MISSKEY_INSTANCE', 'E2E_MISSKEY_TOKEN');
+if (!SKIP) await guardRealPostRequest(['misskey'], 'e2e-api');
 
 async function deleteMisskeyNote(
   instance: string,

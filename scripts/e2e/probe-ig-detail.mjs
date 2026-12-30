@@ -1,3 +1,4 @@
+import './live-open-gate.mjs';
 import puppeteer from 'puppeteer-core';
 const browser = await puppeteer.connect({ browserURL: 'http://localhost:9222', defaultViewport: null, protocolTimeout: 60000 });
 const p = (await browser.pages()).find((page) => /instagram\.com/.test(page.url()) && !/static/.test(page.url()));

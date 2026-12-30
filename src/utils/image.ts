@@ -2,6 +2,7 @@ import type { ImageAttachment } from '../messages';
 import { sleep, waitForElement, waitForStableCondition } from './dom';
 import { t } from './i18n';
 import { log } from './logger';
+import { assertPostDeadlineNotPassed, getPostDeadlineAt } from './post-submission-state';
 import { waitForWebActionPacing, type WebActionKind } from './web-action-pacing';
 
 const REQ_TAG = 'tutti-inject-req-v1';
@@ -22,6 +23,7 @@ interface InjectRequest {
   requireMediaAccepted?: boolean;
   requireMediaPreview?: boolean;
   requireUploadComplete?: boolean;
+  deadlineAt?: number;
 }
 
 interface InjectResponse {
@@ -247,11 +249,13 @@ export async function clickElementInMainWorld(
   if (pacing !== false) {
     await waitForWebActionPacing(pacing);
   }
+  assertPostDeadlineNotPassed();
   const result = await sendInjectRequest({
     mode: 'click',
     selector,
     files: [],
     texts,
+    deadlineAt: getPostDeadlineAt(),
   });
   if (!result.ok) {
     throw new Error(result.error ?? 'click target not found');

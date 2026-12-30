@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // Pixiv form の "Visible to" + "AI-generated work" required 項目を probe する。
 // すでに image + title が入った state (= user が手動で進めた直後) で実行する想定。
 import puppeteer from 'puppeteer-core';

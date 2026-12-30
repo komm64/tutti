@@ -16,7 +16,7 @@
  *   node scripts/e2e/surface-posting-matrix.mjs --mode preview --case-timeout-ms 360000
  *   node scripts/e2e/surface-posting-matrix.mjs --mode post --cases text-video --platforms x --no-video-focus-interruption
  *
- * Post mode is rate-limited per platform by real-post-guard.mjs (daily cap and
+ * Both modes are rate-limited per platform by real-post-guard.mjs (daily cap and
  * minimum interval). Pass --allow-post-burst only when the user asked for it.
  *
  * Video cases require ffmpeg and ffprobe on the runner so each upload gets a
@@ -38,7 +38,7 @@ import {
   withTemporaryDirectory,
   withTimeout,
 } from './cdp-harness.mjs';
-import { ALLOW_BURST_FLAG, createRealPostGuard } from './real-post-guard.mjs';
+import { createRealPostGuard, readAccountStops } from './real-post-guard.mjs';
 import {
   createTimedOutSurfaceSummary,
   createXThreePartDraft,
@@ -331,23 +331,23 @@ for (const caseName of requestedCases) {
   }
 }
 
-// Real posts go through the rate guard so a release run cannot burst-post
-// and get test accounts flagged as bots.
-const realPostGuard = autoPost
-  ? createRealPostGuard({ allowBurst: args.includes(ALLOW_BURST_FLAG) })
-  : undefined;
-if (realPostGuard) {
-  const planned = {};
-  for (const caseName of requestedCases) {
-    for (const platform of requestedPlatforms) {
-      if (supportsCase(platform, CASES[caseName])) {
-        planned[platform] = (planned[platform] ?? 0) + repeat;
-      }
+// Refuses the run before connecting unless the owner's approval covers it.
+const liveGuard = createRealPostGuard({ kind: autoPost ? 'post' : 'preview' });
+const planned = {};
+for (const caseName of requestedCases) {
+  for (const platform of requestedPlatforms) {
+    if (supportsCase(platform, CASES[caseName])) {
+      planned[platform] = (planned[platform] ?? 0) + repeat;
     }
   }
-  console.log(`[matrix] realPostLedger=${realPostGuard.ledgerPath} allowBurst=${realPostGuard.allowBurst}`);
-  await realPostGuard.assertBudget(planned);
 }
+console.log(
+  `[matrix] ledger=${liveGuard.ledgerPath} ` +
+  `maxPerDay=${liveGuard.limits.maxPerDay} minIntervalMs=${liveGuard.limits.minIntervalMs}`,
+);
+await liveGuard.assertBudget(planned);
+// Platforms not to touch again in this run.
+const stoppedPlatforms = new Set();
 
 const [imageFixture, videoFixture] = await Promise.all([
   readImageFixture(imagePath),
@@ -429,14 +429,31 @@ const cleanupMisskeyPreviewUploads = async (checkpoint, caseName, platforms) => 
   return evidence;
 };
 
+/** After one failure (missing button, timeout, ...) leave that platform alone. */
+const stopUnsafePlatforms = async (caseName, platforms, results) => {
+  for (const { platform, reason } of await readAccountStops(ctx.pages())) {
+    if (stoppedPlatforms.has(`account:${platform}`)) continue;
+    stoppedPlatforms.add(`account:${platform}`);
+    stoppedPlatforms.add(platform);
+    failures.push(`${caseName}/${platform}: ${reason}; account stopped`);
+    await liveGuard.stopAccount(platform, reason);
+  }
+  for (const platform of platforms) {
+    if (results.some((result) => result.platform === platform && result.success)) continue;
+    if (stoppedPlatforms.has(platform)) continue;
+    stoppedPlatforms.add(platform);
+    console.log(`[matrix] ${platform}: failed in ${caseName}, skipped for the rest of this run`);
+  }
+};
+
 for (const caseName of requestedCases) {
   const caseDef = CASES[caseName];
-  const platforms = requestedPlatforms.filter((platform) => supportsCase(platform, caseDef));
+  const casePlatforms = requestedPlatforms.filter((platform) => supportsCase(platform, caseDef));
   const skipped = requestedPlatforms.filter((platform) => !supportsCase(platform, caseDef));
   if (skipped.length > 0) {
     console.log(`[matrix] ${caseName}: skipped unsupported platforms=${skipped.join(',')}`);
   }
-  if (platforms.length === 0) {
+  if (casePlatforms.length === 0) {
     summary.push({
       caseName,
       platforms: [],
@@ -448,7 +465,21 @@ for (const caseName of requestedCases) {
   }
 
   for (let i = 1; i <= repeat; i += 1) {
-    await realPostGuard?.beforePost(platforms, `matrix:${caseName}#${i}`);
+    const platforms = casePlatforms.filter((platform) => !stoppedPlatforms.has(platform));
+    if (platforms.length < casePlatforms.length) {
+      summary.push({
+        caseName,
+        iteration: i,
+        platforms: casePlatforms.filter((platform) => stoppedPlatforms.has(platform)),
+        skipped: true,
+        reason: 'stopped after an earlier failure',
+      });
+    }
+    if (platforms.length === 0) {
+      await persistSummary();
+      continue;
+    }
+    await liveGuard.beforePost(platforms, `matrix:${caseName}#${i}`);
     const stamp = `${new Date().toISOString().replace(/[:.]/g, '-')}-${caseName}-${i}`;
     const text = caseDef.text(stamp);
     const images = await buildMedia(caseDef.media, imageFixture, videoFixture, stamp);
@@ -549,6 +580,7 @@ for (const caseName of requestedCases) {
         console.log(`[matrix] bg-state-on-timeout ${caseName}: ${JSON.stringify(backgroundState)}`);
       }
       const recoveredResults = backgroundState?.postingState?.results ?? [];
+      await stopUnsafePlatforms(caseName, platforms, recoveredResults);
       for (const result of recoveredResults) {
         failures.push(...validateSurfaceResultContract({
           mode,
@@ -593,6 +625,7 @@ for (const caseName of requestedCases) {
     }
     if (!Array.isArray(results)) {
       failures.push(`${caseName}: response did not contain results`);
+      await stopUnsafePlatforms(caseName, platforms, []);
       misskeyPreviewCleanup = await cleanupMisskeyPreviewUploads(
         misskeyUploadCheckpoint,
         caseName,
@@ -607,6 +640,8 @@ for (const caseName of requestedCases) {
         `(${postingWindowEvidence.error ?? JSON.stringify(postingWindowEvidence.candidates ?? [])})`,
       );
     }
+
+    await stopUnsafePlatforms(caseName, platforms, results);
 
     const byPlatform = new Map(results.map((result) => [result.platform, result]));
     for (const platform of platforms) {

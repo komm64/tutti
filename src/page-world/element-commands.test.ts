@@ -105,6 +105,19 @@ describe('page-world element commands', () => {
     expect(clicks.map((click) => click.mock.calls.length)).toEqual([0, 0, 1]);
   });
 
+  it.each([[1_000, false], [-1, true]])('checks the deadline right before the click (%i ms left)', async (left, refused) => {
+    document.body.innerHTML = '<button>Post</button>';
+    const click = vi.spyOn(document.querySelector('button')!, 'click');
+    const result = await handleClickCommand({
+      id: 'click-late',
+      selector: 'button',
+      deadlineAt: Date.now() + left,
+    }, SOURCE, { hostname: 'example.com' });
+
+    expect(result.ok).toBe(!refused);
+    expect(click).toHaveBeenCalledTimes(refused ? 0 : 1);
+  });
+
   it.each(['x.com', 'twitter.com'])('activates the %s Add post keyboard handler exactly once per new editor', async (hostname) => {
     document.body.innerHTML = `
       <div data-testid="tweetTextarea_0" contenteditable="true">first</div>

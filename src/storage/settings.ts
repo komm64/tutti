@@ -21,7 +21,7 @@ export interface Settings {
   responsibleUseAcceptedAt: number | null;
 }
 
-export const RESPONSIBLE_USE_ACK_VERSION = 1;
+export const RESPONSIBLE_USE_ACK_VERSION = 2;
 export const TERMS_URL = 'https://tutti.komm64.com/terms.html';
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
