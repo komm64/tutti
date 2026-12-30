@@ -10,6 +10,7 @@
  *   4. Mastodon executePostFlow preview
  *   5. Mastodon Post button that becomes ready before / after the post deadline
  *   6. Instagram executeMultiStepFlow wizard preview
+ *   7. Mastodon real-post flow on a page that is replaced while loading
  *
  * It does not log in to or post to any real SNS. On failure, artifacts are
  * written under .tmp/e2e-smoke-*.
@@ -35,6 +36,9 @@ const mockInstagramHtml = await readFile(resolve(fixtureRoot, 'mock-instagram-wi
 const fixtureImageData =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 
+const REPLACED_PAGE_TEXT = 'tutti mock replaced page';
+const mockMastodonPosts = [];
+let replacedPageLoads = 0;
 const OFFLINE_MARKER = 'tutti mock server: no such page';
 
 const selectedPlatforms = {
@@ -84,6 +88,8 @@ try {
   await runMastodonSimplePreviewSmoke(context, popupPage);
   await runMastodonDeadlineSmoke(context, popupPage);
   await runInstagramWizardPreviewSmoke(context, popupPage);
+  // Last: a real-post run adds a history entry, which the previews must not.
+  await runMastodonSinglePostSmoke(context, popupPage);
 
   console.log('[mock-smoke] PASS');
 } catch (error) {
@@ -129,6 +135,7 @@ async function startMockServer() {
     'instagram.com': mockInstagramHtml,
   };
   const server = createServer(await createThrowawayCertificate(), (request, response) => {
+    if (request.headers.host === 'mastodon.social' && serveReplacedMastodonPage(request, response)) return;
     const body = pages[request.headers.host];
     response.writeHead(body ? 200 : 404, { 'content-type': 'text/html' });
     response.end(body ?? OFFLINE_MARKER);
@@ -332,6 +339,77 @@ async function runMastodonDeadlineSmoke(ctx, extensionPage) {
     );
     await run.page.close();
   }
+}
+
+/**
+ * The page reloads itself right after loading and the second copy arrives
+ * slowly. The background then finds no receiver and injects the page script,
+ * and the manifest's own copy starts too. One post request must send one post.
+ */
+async function runMastodonSinglePostSmoke(ctx, extensionPage) {
+  console.log('[mock-smoke] Mastodon single post smoke');
+  const injected = [];
+  const onConsole = (message) => {
+    if (message.text().includes('content scripts injected')) injected.push(message.text());
+  };
+  const worker = ctx.serviceWorkers()[0];
+  worker.on('console', onConsole);
+  await extensionPage.evaluate((message) => chrome.runtime.sendMessage(message), {
+    type: 'POST_REQUEST',
+    requestId: crypto.randomUUID(),
+    intent: 'new',
+    text: REPLACED_PAGE_TEXT,
+    platforms: ['mastodon'],
+    autoPost: true,
+  });
+  const giveUpAt = Date.now() + 30_000;
+  while (mockMastodonPosts.length === 0 && Date.now() < giveUpAt) await sleep(200);
+  await sleep(4_000);
+  worker.off('console', onConsole);
+  assert(mockMastodonPosts.length === 1, `expected one Mastodon post, got ${mockMastodonPosts.length}`);
+  assert(
+    injected.length > 0 && replacedPageLoads === 1,
+    `one post, but the double script load was not reproduced: injected=${injected.length} tabs=${replacedPageLoads}`,
+  );
+  const { postingState } = await waitForBackgroundDone(extensionPage);
+  assert(postingState.results?.[0]?.success, `Mastodon post failed: ${JSON.stringify(postingState.results)}`);
+}
+
+function serveReplacedMastodonPage(request, response) {
+  const url = new URL(request.url, 'https://mastodon.social');
+  if (request.method === 'POST' && url.pathname === '/api/v1/statuses') {
+    mockMastodonPosts.push(Date.now());
+    response.writeHead(200, { 'content-type': 'application/json' });
+    response.end(JSON.stringify({
+      id: '1001',
+      url: 'https://mastodon.social/@mock/1001',
+      content: `<p>${REPLACED_PAGE_TEXT}</p>`,
+      created_at: new Date().toISOString(),
+    }));
+    return true;
+  }
+  if (url.searchParams.get('text') !== REPLACED_PAGE_TEXT) return false;
+  const replaced = url.searchParams.has('replaced');
+  if (!replaced) replacedPageLoads += 1;
+  // Slow enough that the background is already waiting for this first load.
+  setTimeout(() => sendReplacedMastodonPage(response, replaced), replaced ? 0 : 500);
+  return true;
+}
+
+function sendReplacedMastodonPage(response, replaced) {
+  response.writeHead(200, { 'content-type': 'text/html' });
+  response.write(`<!doctype html><title>Mock Mastodon Compose</title><script>
+    if (${!replaced}) addEventListener('load', () => setTimeout(() => location.replace(location.href + '&replaced=1'), 20));
+  </script>`);
+  setTimeout(() => response.end(`
+    <textarea class="autosuggest-textarea__textarea"></textarea>
+    <button class="button" type="submit">Publish</button>
+    <script>document.querySelector('button').addEventListener('click', () => {
+      fetch('/api/v1/statuses', {
+        method: 'POST',
+        body: JSON.stringify({ status: document.querySelector('textarea').value }),
+      });
+    });</script>`), replaced ? 1_500 : 0);
 }
 
 async function ensureMockMastodonComposePage(ctx, text) {

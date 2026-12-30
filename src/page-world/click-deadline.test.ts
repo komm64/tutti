@@ -5,16 +5,37 @@ import { clickElementInMainWorld } from '../utils/image';
 import { resetPostSubmissionState } from '../utils/post-submission-state';
 
 describe('page-world click through the real message listener', () => {
+  let startHelper: () => unknown;
+
   beforeAll(async () => {
     vi.stubGlobal('defineContentScript', (definition: unknown) => definition);
     const helper = (await import('../../entrypoints/inject-helper.content')).default;
-    await (helper as unknown as { main: () => unknown }).main();
+    startHelper = (helper as unknown as { main: () => unknown }).main;
+    await startHelper();
+    await startHelper(); // Injected again by the background: must not click twice.
   });
 
   afterEach(() => {
     resetPostSubmissionState();
     document.body.innerHTML = '';
     vi.restoreAllMocks();
+  });
+
+  it('hands the page to the newest helper', async () => {
+    const page = window as unknown as { __tuttiRequestListener: unknown };
+    const previous = page.__tuttiRequestListener;
+    const removed = vi.spyOn(window, 'removeEventListener');
+    await startHelper();
+    expect(removed).toHaveBeenCalledWith('message', previous);
+    expect(page.__tuttiRequestListener).not.toBe(previous);
+  });
+
+  it('leaves the page to an older helper that cannot be replaced', async () => {
+    vi.stubGlobal('__tuttiRequestListener', undefined);
+    const added = vi.spyOn(window, 'addEventListener');
+    await startHelper();
+    expect(added.mock.calls.filter(([type]) => type === 'message')).toEqual([]);
+    vi.unstubAllGlobals();
   });
 
   it.each([
