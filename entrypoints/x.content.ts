@@ -139,6 +139,8 @@ async function runPost(
     }
   }
 
+  const findRejection = createXRejectionMonitor(isXDraftOpen);
+
   // v0.4.94: textChunks > 1 のとき X の inline thread compose UI ("+" Add post
   // button) を使って 1 つの compose に全 chunks を並べる。
   // preview mode は post button を click せずに highlight、 user が確認後に押す。
@@ -173,15 +175,22 @@ async function runPost(
       beforeIds,
       hasVideo ? X_VIDEO_POST_URL_TIMEOUT_MS : X_POST_URL_TIMEOUT_MS,
       submittedAt,
+      findRejection,
     );
     if (outcome?.rejection) {
+      // The toast may be unrelated, so `uncertain` lets the background look the
+      // post up first. Not for a thread: finding one part would hide the rest.
+      const isThread = (textChunks?.length ?? 0) > 1;
       return {
         type: 'POST_RESULT',
         platform: 'x',
         success: false,
+        uncertain: isThread ? undefined : true,
+        userAction: 'check-post-before-retry',
         flow: {
           mode: 'post',
           submitReached: true,
+          submissionStartedAt: submittedAt,
           lastCompletedStep: 'click-submit',
           failedStep: 'confirm-post',
         },
@@ -1282,15 +1291,18 @@ function findXPostAllButton(sel: typeof X_SELECTORS, scope: ParentNode = documen
   return null;
 }
 
+function isXDraftOpen(): boolean {
+  return getXThreadTextareas().some((textarea) => readXEditableText(textarea).trim() !== '') ||
+    Array.from(document.querySelectorAll<HTMLElement>('[data-testid="attachments"]')).some(isVisible);
+}
+
 async function captureNewXPostUrl(
   handle: string,
   before: Set<string>,
   timeoutMs: number,
-  minCapturedAt?: number,
+  minCapturedAt: number | undefined,
+  findRejection: () => string | null,
 ): Promise<{ url?: string; rejection?: string } | null> {
-  const findRejection = createXRejectionMonitor(() => (
-    getXThreadTextareas().some((textarea) => readXEditableText(textarea).trim() !== '')
-  ));
   const deadline = Date.now() + timeoutMs;
   const re = new RegExp(`/${handle}/status/(\\d+)`);
   while (Date.now() < deadline) {

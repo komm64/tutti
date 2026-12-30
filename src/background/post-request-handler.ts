@@ -302,7 +302,7 @@ export function createPostRequestHandler(options: PostRequestHandlerOptions) {
                     submitReached: ambiguous,
                     failedStep: timedOut ? 'platform-timeout' : 'platform-exception',
                   },
-                  error: timedOut && ambiguous ? t('runtimePostUncertain') : message,
+                  error: timedOut && ambiguous ? t('failureGuidancePostUncertain', platform) : message,
                 };
               }
               let result = annotateImplementation(
