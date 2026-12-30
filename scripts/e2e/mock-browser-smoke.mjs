@@ -11,6 +11,7 @@
  *   5. Mastodon Post button that becomes ready before / after the post deadline
  *   6. Instagram executeMultiStepFlow wizard preview
  *   7. Mastodon real-post flow on a page that is replaced while loading
+ *   8. Mastodon image-only post when the first page never shows its composer
  *
  * It does not log in to or post to any real SNS. On failure, artifacts are
  * written under .tmp/e2e-smoke-*.
@@ -36,9 +37,30 @@ const mockInstagramHtml = await readFile(resolve(fixtureRoot, 'mock-instagram-wi
 const fixtureImageData =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 
+const MASTODON_IMAGE_COMPOSER = `<!doctype html><title>Mock Mastodon Compose</title>
+  <form class="compose-form">
+    <textarea class="autosuggest-textarea__textarea"></textarea>
+    <input type="file" multiple><div id="previews"></div>
+    <button class="button" type="submit" disabled>Publish</button>
+  </form>
+  <script>
+    const form = document.querySelector('form');
+    form.querySelector('input').addEventListener('change', (event) => {
+      const image = document.createElement('img');
+      image.src = URL.createObjectURL(event.target.files[0]);
+      document.querySelector('#previews').append(image);
+      form.querySelector('button').disabled = false;
+    });
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      fetch('/api/v1/statuses', { method: 'POST', body: '{}' });
+    });
+  </script>`;
 const REPLACED_PAGE_TEXT = 'tutti mock replaced page';
 const mockMastodonPosts = [];
 let replacedPageLoads = 0;
+/** Number of image-only composer pages served; null while that case is not running. */
+let emptyComposerLoads = null;
 const OFFLINE_MARKER = 'tutti mock server: no such page';
 
 const selectedPlatforms = {
@@ -90,6 +112,7 @@ try {
   await runInstagramWizardPreviewSmoke(context, popupPage);
   // Last: a real-post run adds a history entry, which the previews must not.
   await runMastodonSinglePostSmoke(context, popupPage);
+  await runMastodonMissingComposerSmoke(context, popupPage);
 
   console.log('[mock-smoke] PASS');
 } catch (error) {
@@ -375,8 +398,47 @@ async function runMastodonSinglePostSmoke(ctx, extensionPage) {
   assert(postingState.results?.[0]?.success, `Mastodon post failed: ${JSON.stringify(postingState.results)}`);
 }
 
+/** tutti-issues#154: the first page stays empty, so the image post needs a second page. */
+async function runMastodonMissingComposerSmoke(ctx, extensionPage) {
+  console.log('[mock-smoke] Mastodon missing composer smoke');
+  const postsBefore = mockMastodonPosts.length;
+  const requestId = crypto.randomUUID();
+  emptyComposerLoads = 0;
+  await extensionPage.evaluate((message) => chrome.runtime.sendMessage(message), {
+    type: 'POST_REQUEST',
+    requestId,
+    intent: 'new',
+    text: '',
+    images: [{ name: 'test-image.png', type: 'image/png', data: fixtureImageData }],
+    platforms: ['mastodon'],
+    autoPost: true,
+  });
+  const giveUpAt = Date.now() + 110_000;
+  let state;
+  do {
+    await sleep(500);
+    state = await getBackgroundState(extensionPage, requestId);
+  } while (mockMastodonPosts.length === postsBefore && !state?.postingState?.done && Date.now() < giveUpAt);
+  await sleep(2_000);
+  const pages = emptyComposerLoads;
+  emptyComposerLoads = null;
+  assert(
+    mockMastodonPosts.length === postsBefore + 1 && pages === 2,
+    `expected 1 post from the second page: posts=${mockMastodonPosts.length - postsBefore} ` +
+    `pages=${pages} ${JSON.stringify(state?.postingState?.results)}`,
+  );
+}
+
 function serveReplacedMastodonPage(request, response) {
   const url = new URL(request.url, 'https://mastodon.social');
+  if (emptyComposerLoads !== null && request.method === 'GET' && url.pathname === '/share') {
+    emptyComposerLoads += 1;
+    response.writeHead(200, { 'content-type': 'text/html' });
+    response.end(emptyComposerLoads === 1
+      ? '<!doctype html><title>Mock Mastodon Compose</title><div id="mastodon-compose"></div>'
+      : MASTODON_IMAGE_COMPOSER);
+    return true;
+  }
   if (request.method === 'POST' && url.pathname === '/api/v1/statuses') {
     mockMastodonPosts.push(Date.now());
     response.writeHead(200, { 'content-type': 'application/json' });
