@@ -112,6 +112,8 @@ interface InjectRequest {
   tags?: string[];
   /** mode === 'click' 専用: 候補が複数ある場合に許可する完全一致テキスト */
   texts?: string[];
+  /** mode === 'click' 専用: この時刻以降はクリックしない */
+  deadlineAt?: number;
   /** アップロード完了待ちのタイムアウト(ms)。省略時 30000 */
   uploadTimeoutMs?: number;
   /** video file で upload/preview evidence を必須にするか。省略時 true */
@@ -1167,6 +1169,7 @@ export default defineContentScript({
         minCapturedAt: typeof data.minCapturedAt === 'number' ? data.minCapturedAt : undefined,
         tags: Array.isArray(data.tags) ? data.tags.filter((t): t is string => typeof t === 'string') : undefined,
         texts: Array.isArray(data.texts) ? data.texts.filter((t): t is string => typeof t === 'string') : undefined,
+        deadlineAt: typeof data.deadlineAt === 'number' ? data.deadlineAt : undefined,
         uploadTimeoutMs: typeof data.uploadTimeoutMs === 'number' ? data.uploadTimeoutMs : undefined,
         requireVideoAccepted: typeof data.requireVideoAccepted === 'boolean' ? data.requireVideoAccepted : undefined,
         requireMediaAccepted: typeof data.requireMediaAccepted === 'boolean' ? data.requireMediaAccepted : undefined,
