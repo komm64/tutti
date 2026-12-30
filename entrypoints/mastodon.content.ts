@@ -219,7 +219,8 @@ async function runPost(
   try {
     return await runComposerEngine(createMastodonComposerDriver(), { text, images, dryRun });
   } catch (error) {
-    const { textarea } = await resolveSelectors('mastodon', MASTODON_SELECTORS);
+    const { textarea } = await resolveSelectors('mastodon', MASTODON_SELECTORS)
+      .catch(() => MASTODON_SELECTORS);
     if (!hasPostSubmissionStarted() && !document.querySelector(textarea)) logMissingComposer();
     throw error;
   }
