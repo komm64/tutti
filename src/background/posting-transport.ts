@@ -135,9 +135,11 @@ export function createPostingTransport(options: PostingTransportOptions) {
         }
         // A page-load timeout happens before the content script receives the
         // media, so a fresh composer cannot duplicate an upload. The same holds
-        // when the page refused the run because an earlier post still runs in it.
+        // when the page refused the run because an earlier post still runs in it,
+        // or when the page never showed a composer (tutti-issues#154).
         const mediaNotHandedOver = error instanceof PageLoadTimeoutError ||
-          flow?.failedStep === PREVIOUS_POST_RUNNING_STEP;
+          flow?.failedStep === PREVIOUS_POST_RUNNING_STEP ||
+          composerNeverAppeared(flow);
         if (rawImages?.length && !mediaNotHandedOver) {
           log.warn(
             `${adapter.id}: media attempt "${attempt.label}" failed ` +
@@ -415,7 +417,8 @@ export function createPostingTransport(options: PostingTransportOptions) {
       }
       const preserveFailedMediaCompose =
         autoPost &&
-        rawImages?.length;
+        rawImages?.length &&
+        !composerNeverAppeared(failedFlow);
       if (
         typeof createdAttemptTabId === 'number' &&
         response?.flow?.submitReached !== true &&
@@ -444,6 +447,17 @@ export function createPostingTransport(options: PostingTransportOptions) {
   }
 
   return { postSingleChunkWithRetry };
+}
+
+/**
+ * The shared post flow looks for the composer before it touches any media.
+ * Bluesky and Threads attach media in steps of their own before that flow;
+ * those steps ("prepare-composer") must stay out of this list.
+ * The login step is only recorded when an account name is remembered.
+ */
+function composerNeverAppeared(flow?: PostFlowTrace): boolean {
+  return flow?.failedStep === 'verify-compose' &&
+    [undefined, 'preflight', 'verify-login'].includes(flow.lastCompletedStep);
 }
 
 export function resolveApiPostOutcome(

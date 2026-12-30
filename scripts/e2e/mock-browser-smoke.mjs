@@ -4,13 +4,15 @@
  * This launches a fresh Chromium profile with the built MV3 extension loaded,
  * sends every connection of that browser to a local mock server (Playwright
  * routing misses tabs that the extension opens), then exercises:
- *   1. X popup/background/content thread preview via chrome.runtime.sendMessage
+ *   1. X popup/background/content thread preview via chrome.runtime.sendMessage,
+ *      and a single post whose hashtag character lands twice on the first try
  *   2. Options API credential editor rendering
  *   3. X popup UI preview submission
  *   4. Mastodon executePostFlow preview
  *   5. Mastodon Post button that becomes ready before / after the post deadline
  *   6. Instagram executeMultiStepFlow wizard preview
  *   7. Mastodon real-post flow on a page that is replaced while loading
+ *   8. Mastodon image-only post when the first page never shows its composer
  *
  * It does not log in to or post to any real SNS. On failure, artifacts are
  * written under .tmp/e2e-smoke-*.
@@ -36,9 +38,30 @@ const mockInstagramHtml = await readFile(resolve(fixtureRoot, 'mock-instagram-wi
 const fixtureImageData =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 
+const MASTODON_IMAGE_COMPOSER = `<!doctype html><title>Mock Mastodon Compose</title>
+  <form class="compose-form">
+    <textarea class="autosuggest-textarea__textarea"></textarea>
+    <input type="file" multiple><div id="previews"></div>
+    <button class="button" type="submit" disabled>Publish</button>
+  </form>
+  <script>
+    const form = document.querySelector('form');
+    form.querySelector('input').addEventListener('change', (event) => {
+      const image = document.createElement('img');
+      image.src = URL.createObjectURL(event.target.files[0]);
+      document.querySelector('#previews').append(image);
+      form.querySelector('button').disabled = false;
+    });
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      fetch('/api/v1/statuses', { method: 'POST', body: '{}' });
+    });
+  </script>`;
 const REPLACED_PAGE_TEXT = 'tutti mock replaced page';
 const mockMastodonPosts = [];
 let replacedPageLoads = 0;
+/** Number of image-only composer pages served; null while that case is not running. */
+let emptyComposerLoads = null;
 const OFFLINE_MARKER = 'tutti mock server: no such page';
 
 const selectedPlatforms = {
@@ -83,6 +106,7 @@ try {
   await ensureMockXComposePage(context);
 
   await runRuntimePreviewSmoke(context, popupPage);
+  await runXDoubledCharacterSmoke(context);
   await runOptionsCredentialEditorSmoke(context, extensionId);
   await runPopupPreviewSmoke(context, extensionId);
   await runMastodonSimplePreviewSmoke(context, popupPage);
@@ -90,6 +114,7 @@ try {
   await runInstagramWizardPreviewSmoke(context, popupPage);
   // Last: a real-post run adds a history entry, which the previews must not.
   await runMastodonSinglePostSmoke(context, popupPage);
+  await runMastodonMissingComposerSmoke(context, popupPage);
 
   console.log('[mock-smoke] PASS');
 } catch (error) {
@@ -231,6 +256,43 @@ async function runRuntimePreviewSmoke(ctx, page) {
   assert(bgState.postingState.results[0]?.preview === true, `background retained non-preview result: ${JSON.stringify(bgState)}`);
 
   await page.evaluate(() => chrome.runtime.sendMessage({ type: 'CLEAR_POSTING_STATE' }));
+}
+
+/** tutti-issues#153: one doubled "#" must be repaired, not end the post. */
+async function runXDoubledCharacterSmoke(ctx) {
+  console.log('[mock-smoke] X doubled character smoke');
+  const page = await ctx.newPage();
+  await page.goto('https://x.com/compose/post?doubled', { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => {
+    let doubled = false;
+    document.addEventListener('input', (event) => {
+      if (doubled || event.data !== '#') return;
+      doubled = true;
+      // Chrome refuses an execCommand inside another one, so wait for this one to end.
+      setTimeout(() => document.execCommand('insertText', false, '#'));
+    }, true);
+    const seen = [];
+    new MutationObserver(() => seen.push(window.__tuttiMockXState().chunks.join('')))
+      .observe(document.body, { childList: true, characterData: true, subtree: true });
+    window.__tuttiWasDoubled = () => seen.some((value) => value.includes('##'));
+  });
+  const text = `Try it yourself. #mock ${Date.now()}`;
+  await popupPage.evaluate(async ({ url, text }) => {
+    const tab = (await chrome.tabs.query({})).find((candidate) => candidate.url === url);
+    void chrome.tabs.sendMessage(tab.id, {
+      type: 'POST_TO_PLATFORM', platform: 'x', text, dryRun: false, deadlineAt: Date.now() + 60_000,
+    }).catch(() => {});
+  }, { url: page.url(), text });
+  // The mock never confirms the post, so look at the click instead of the result.
+  await page.waitForFunction(() => window.__tuttiMockXState().submitClicks > 0, null, { timeout: 60_000 })
+    .catch(() => {});
+  await sleep(1_000);
+  const state = await page.evaluate(() => ({ ...window.__tuttiMockXState(), doubled: window.__tuttiWasDoubled() }));
+  assert(
+    state.doubled && state.submitClicks === 1 && state.chunks.join('') === text,
+    `doubled character was not repaired and posted once: ${JSON.stringify(state)}`,
+  );
+  await page.close();
 }
 
 async function runOptionsCredentialEditorSmoke(ctx, extensionId) {
@@ -375,8 +437,47 @@ async function runMastodonSinglePostSmoke(ctx, extensionPage) {
   assert(postingState.results?.[0]?.success, `Mastodon post failed: ${JSON.stringify(postingState.results)}`);
 }
 
+/** tutti-issues#154: the first page stays empty, so the image post needs a second page. */
+async function runMastodonMissingComposerSmoke(ctx, extensionPage) {
+  console.log('[mock-smoke] Mastodon missing composer smoke');
+  const postsBefore = mockMastodonPosts.length;
+  const requestId = crypto.randomUUID();
+  emptyComposerLoads = 0;
+  await extensionPage.evaluate((message) => chrome.runtime.sendMessage(message), {
+    type: 'POST_REQUEST',
+    requestId,
+    intent: 'new',
+    text: '',
+    images: [{ name: 'test-image.png', type: 'image/png', data: fixtureImageData }],
+    platforms: ['mastodon'],
+    autoPost: true,
+  });
+  const giveUpAt = Date.now() + 110_000;
+  let state;
+  do {
+    await sleep(500);
+    state = await getBackgroundState(extensionPage, requestId);
+  } while (mockMastodonPosts.length === postsBefore && !state?.postingState?.done && Date.now() < giveUpAt);
+  await sleep(2_000);
+  const pages = emptyComposerLoads;
+  emptyComposerLoads = null;
+  assert(
+    mockMastodonPosts.length === postsBefore + 1 && pages === 2,
+    `expected 1 post from the second page: posts=${mockMastodonPosts.length - postsBefore} ` +
+    `pages=${pages} ${JSON.stringify(state?.postingState?.results)}`,
+  );
+}
+
 function serveReplacedMastodonPage(request, response) {
   const url = new URL(request.url, 'https://mastodon.social');
+  if (emptyComposerLoads !== null && request.method === 'GET' && url.pathname === '/share') {
+    emptyComposerLoads += 1;
+    response.writeHead(200, { 'content-type': 'text/html' });
+    response.end(emptyComposerLoads === 1
+      ? '<!doctype html><title>Mock Mastodon Compose</title><div id="mastodon-compose"></div>'
+      : MASTODON_IMAGE_COMPOSER);
+    return true;
+  }
   if (request.method === 'POST' && url.pathname === '/api/v1/statuses') {
     mockMastodonPosts.push(Date.now());
     response.writeHead(200, { 'content-type': 'application/json' });
