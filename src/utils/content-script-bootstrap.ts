@@ -87,7 +87,8 @@ export interface BootstrapOptions<S extends Record<string, string>> {
  * The background injects the page script when no receiver answers. The page may
  * just have been loading, so the manifest's own copy can start as well. Both
  * would receive the same request and post it twice.
- * An orphaned copy (extension updated) has no runtime id and does not count.
+ * After an extension update Chrome starts a fresh script world without this
+ * marker. Should a dead copy's marker ever remain, it has no runtime id.
  */
 function claimPage(): boolean {
   const page = globalThis as { __tuttiPageScriptRuntime?: { id?: string } };

@@ -111,7 +111,7 @@ describe('page work after the post deadline', () => {
 
   it.each([
     ['ignores a second copy of the page script', 'extension-id', 1],
-    ['replaces a copy orphaned by an extension update', undefined, 2],
+    ['ignores the marker of a dead copy', undefined, 2],
   ])('%s', (_label, id, listeners) => {
     vi.stubGlobal('__tuttiPageScriptRuntime', undefined);
     const addListener = vi.fn();

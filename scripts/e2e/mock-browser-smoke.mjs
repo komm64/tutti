@@ -365,9 +365,10 @@ async function runMastodonSinglePostSmoke(ctx, extensionPage) {
   while (mockMastodonPosts.length === 0 && Date.now() < giveUpAt) await sleep(200);
   await sleep(4_000);
   worker.off('console', onConsole);
-  assert(injected.length === 1, `the page script was not injected: ${injected.length}`);
   assert(mockMastodonPosts.length === 1, `expected one Mastodon post, got ${mockMastodonPosts.length}`);
-  await waitForBackgroundDone(extensionPage);
+  assert(injected.length > 0, 'one post, but the double script load was not reproduced');
+  const { postingState } = await waitForBackgroundDone(extensionPage);
+  assert(postingState.results?.[0]?.success, `Mastodon post failed: ${JSON.stringify(postingState.results)}`);
 }
 
 function serveReplacedMastodonPage(request, response) {
@@ -385,6 +386,12 @@ function serveReplacedMastodonPage(request, response) {
   }
   if (url.searchParams.get('text') !== REPLACED_PAGE_TEXT) return false;
   const replaced = url.searchParams.has('replaced');
+  // Slow enough that the background is already waiting for this first load.
+  setTimeout(() => sendReplacedMastodonPage(response, replaced), replaced ? 0 : 500);
+  return true;
+}
+
+function sendReplacedMastodonPage(response, replaced) {
   response.writeHead(200, { 'content-type': 'text/html' });
   response.write(`<!doctype html><title>Mock Mastodon Compose</title><script>
     if (${!replaced}) addEventListener('load', () => setTimeout(() => location.replace(location.href + '&replaced=1'), 20));
@@ -398,7 +405,6 @@ function serveReplacedMastodonPage(request, response) {
         body: JSON.stringify({ status: document.querySelector('textarea').value }),
       });
     });</script>`), replaced ? 1_500 : 0);
-  return true;
 }
 
 async function ensureMockMastodonComposePage(ctx, text) {

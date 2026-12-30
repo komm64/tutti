@@ -155,7 +155,7 @@ interface UploadTracker {
 
 declare global {
   interface Window {
-    __tuttiRequestListenerInstalled?: boolean;
+    __tuttiRequestListener?: (event: MessageEvent) => void;
     __tuttiUploadHookInstalled?: boolean;
     __tuttiUpload?: UploadTracker;
     /**
@@ -181,10 +181,9 @@ export default defineContentScript({
   world: 'MAIN',
   runAt: 'document_start',
   main() {
-    // The background can inject this file into a page that already has it. A
-    // second listener would run every click and upload twice.
-    if (window.__tuttiRequestListenerInstalled) return;
-    window.__tuttiRequestListenerInstalled = true;
+    // A helper from a version that did not store its listener cannot be
+    // replaced; leave the page to it until the next reload.
+    if (window.__tuttiUploadHookInstalled && !window.__tuttiRequestListener) return;
 
     /**
      * SNS のメディアアップロード API URL を判定する正規表現。
@@ -1160,7 +1159,7 @@ export default defineContentScript({
     installUploadHook();
     installPostCaptureObserver();
 
-    window.addEventListener('message', (ev) => {
+    const onRequest = (ev: MessageEvent): void => {
       if (ev.source !== window) return;
       const data = ev.data as Partial<InjectRequest> | undefined;
       if (!data || data.source !== REQ_TAG || typeof data.id !== 'string') return;
@@ -1198,6 +1197,14 @@ export default defineContentScript({
             error: `inject-helper exception: ${message}`,
           } satisfies InjectResponse, '*');
         });
-    });
+    };
+    // The background can inject this file into a page that already has it. Two
+    // listeners would run every click and upload twice, so the newest replaces
+    // the previous one.
+    if (window.__tuttiRequestListener) {
+      window.removeEventListener('message', window.__tuttiRequestListener);
+    }
+    window.__tuttiRequestListener = onRequest;
+    window.addEventListener('message', onRequest);
   },
 });
