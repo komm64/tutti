@@ -178,14 +178,12 @@ async function runPost(
       findRejection,
     );
     if (outcome?.rejection) {
-      // The toast may be unrelated, so `uncertain` lets the background look the
-      // post up first. Not for a thread: finding one part would hide the rest.
-      const isThread = (textChunks?.length ?? 0) > 1;
+      // Not marked `uncertain`: that would start a profile lookup by text, and X
+      // refuses a duplicate because the same text is already there.
       return {
         type: 'POST_RESULT',
         platform: 'x',
         success: false,
-        uncertain: isThread ? undefined : true,
         userAction: 'check-post-before-retry',
         flow: {
           mode: 'post',

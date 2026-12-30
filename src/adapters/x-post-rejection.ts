@@ -19,10 +19,13 @@ function toastText(toast: Element): string {
 }
 
 const POLLS_BEFORE_REJECTION = 3;
+/** About ten seconds of half-second polls. */
+export const POLLS_AFTER_REJECTION = 20;
 
 /**
- * Reports a rejection only when the same message holds for several polls in a
- * row. Create it before the submit click: toasts already on the page are ignored.
+ * Notes a message that holds for several polls in a row, and reports it as the
+ * rejection only if the draft then stays open: the message may be unrelated, so
+ * the caller gets time to find the post. Toasts present at creation are ignored.
  */
 export function createXRejectionMonitor(
   isDraftOpen: () => boolean,
@@ -33,10 +36,22 @@ export function createXRejectionMonitor(
   );
   let polls = 0;
   let last: string | null = null;
+  let rejection: string | null = null;
+  let pollsAfter = 0;
   return () => {
-    const message = isDraftOpen() ? findXRejectionToast(root, shownBefore) : null;
+    if (!isDraftOpen()) {
+      polls = pollsAfter = 0;
+      last = rejection = null;
+      return null;
+    }
+    if (rejection) {
+      pollsAfter += 1;
+      return pollsAfter >= POLLS_AFTER_REJECTION ? rejection : null;
+    }
+    const message = findXRejectionToast(root, shownBefore);
     polls = message ? (message === last ? polls + 1 : 1) : 0;
     last = message;
-    return polls >= POLLS_BEFORE_REJECTION ? message : null;
+    if (polls >= POLLS_BEFORE_REJECTION) rejection = message;
+    return null;
   };
 }

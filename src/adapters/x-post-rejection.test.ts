@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { createXRejectionMonitor, findXRejectionToast } from './x-post-rejection';
+import { createXRejectionMonitor, findXRejectionToast, POLLS_AFTER_REJECTION } from './x-post-rejection';
 
 function page(html: string): HTMLElement {
   const root = document.createElement('div');
@@ -18,34 +18,50 @@ describe('X post rejection', () => {
     expect(findXRejectionToast(page('<main></main>'))).toBeNull();
   });
 
-  it('reports only a refusal that stays while the draft is open', () => {
+  const SAID = 'Whoops! You already said that.';
+  /** Polls until the monitor reports, or gives up; returns the poll count too. */
+  function poll(check: () => string | null, max = 60): [string | null, number] {
+    for (let count = 1; count <= max; count += 1) {
+      const message = check();
+      if (message) return [message, count];
+    }
+    return [null, max];
+  }
+
+  it('reports a refusal after giving an accepted post time to appear', () => {
     const root = page('');
     const check = createXRejectionMonitor(() => true, root);
     root.innerHTML = REFUSED;
-    expect([check(), check(), check()]).toEqual([null, null, 'Whoops! You already said that.']);
+    expect([check(), check(), check()]).toEqual([null, null, null]);
+    root.innerHTML = '';
+    expect(poll(check)).toEqual([SAID, POLLS_AFTER_REJECTION]);
   });
 
   it('ignores a toast shown before the click until its message changes', () => {
     const root = page(REFUSED);
     const check = createXRejectionMonitor(() => true, root);
-    expect([check(), check(), check()]).toEqual([null, null, null]);
+    expect(poll(check)[0]).toBeNull();
     root.querySelector('span')!.textContent = 'You are over the daily limit.';
-    expect([check(), check(), check()]).toEqual([null, null, 'You are over the daily limit.']);
+    expect(poll(check)[0]).toBe('You are over the daily limit.');
   });
 
-  it('starts counting again when the message changes', () => {
+  it('needs the same message on every poll', () => {
     const root = page('');
     const check = createXRejectionMonitor(() => true, root);
     root.innerHTML = '<div data-testid="toast">Uploading…</div>';
-    expect([check(), check()]).toEqual([null, null]);
+    check();
+    check();
     root.innerHTML = REFUSED;
-    expect([check(), check(), check()]).toEqual([null, null, 'Whoops! You already said that.']);
+    expect(poll(check)).toEqual([SAID, 3 + POLLS_AFTER_REJECTION]);
   });
 
   it('never reports once the composer has closed', () => {
     const root = page('');
-    const check = createXRejectionMonitor(() => false, root);
+    let open = true;
+    const check = createXRejectionMonitor(() => open, root);
     root.innerHTML = REFUSED;
-    expect([check(), check(), check(), check()]).toEqual([null, null, null, null]);
+    for (let i = 0; i < 5; i += 1) expect(check()).toBeNull();
+    open = false;
+    expect(poll(check)[0]).toBeNull();
   });
 });
