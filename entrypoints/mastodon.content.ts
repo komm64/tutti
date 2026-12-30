@@ -41,6 +41,17 @@ async function waitForMastodonMediaProcessed(): Promise<void> {
   if (!done) throw new Error('Mastodon: media is still processing; the post was not submitted');
 }
 
+/** Counts and flags only: this line ends up in user reports. */
+function logMissingComposer(): void {
+  const mount = document.querySelector('#mastodon-compose');
+  log.warn(
+    `mastodon: no composer (sharePage=${location.pathname === '/share'}, ` +
+    `visibility=${document.visibilityState}, ready=${document.readyState}, ` +
+    `mount=${!!mount}, mountChildren=${mount?.childElementCount ?? 0}, ` +
+    `forms=${document.forms.length}, textareas=${document.querySelectorAll('textarea').length})`,
+  );
+}
+
 function detectMastodonUser(): string | null {
   type Strategy = { name: string; fn: () => string | null };
   const strategies: Strategy[] = [
@@ -172,6 +183,9 @@ async function runPost(
     composeInputTimeoutMs: 30000,
     postButtonTimeoutMs: 30000,
     beforeSubmit: images?.length ? waitForMastodonMediaProcessed : undefined,
+  }).catch((error: unknown) => {
+    if (!document.querySelector(sel.textarea)) logMissingComposer();
+    throw error;
   });
 
   let url: string | undefined;

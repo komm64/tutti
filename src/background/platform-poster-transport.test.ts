@@ -677,6 +677,43 @@ describe('platform poster transport boundaries', () => {
     );
   });
 
+  // tutti-issues#154: nothing was uploaded yet, so a fresh page is safe.
+  it.each([
+    ['retries', 'verify-compose', 'verify-login', 2],
+    ['does not retry', 'verify-compose', 'verify-media', 1],
+    ['does not retry', 'attach-media', 'verify-compose', 1],
+  ] as const)(
+    '%s an image post that failed at %s after %s',
+    async (_label, failedStep, lastCompletedStep, opened) => {
+      mocks.resolveAdapter.mockResolvedValue(adapter('mastodon'));
+      mocks.sendPostMessageWhenReady.mockResolvedValueOnce({
+        type: 'POST_RESULT',
+        platform: 'mastodon',
+        success: false,
+        flow: { mode: 'post', submitReached: false, lastCompletedStep, failedStep },
+        error: 'failed',
+      } satisfies PostResultMessage);
+      if (opened === 2) {
+        mocks.sendPostMessageWhenReady.mockResolvedValueOnce({
+          type: 'POST_RESULT',
+          platform: 'mastodon',
+          success: true,
+          confirmed: true,
+          url: 'https://mastodon.social/@mock/1',
+        } satisfies PostResultMessage);
+      }
+
+      const result = await createPoster().postToPlatform(
+        'mastodon', '', [{ name: 'a.png', type: 'image/png', data: 'AA==' }],
+        undefined, undefined, true,
+      );
+
+      expect(result.success).toBe(opened === 2);
+      expect(mocks.openOrFocusTab).toHaveBeenCalledTimes(opened);
+      expect(mocks.sendPostMessageWhenReady).toHaveBeenCalledTimes(opened);
+    },
+  );
+
   it('closes a failed text-only preview tab before opening the retry', async () => {
     const x = adapter('x');
     mocks.resolveAdapter.mockResolvedValue(x);
