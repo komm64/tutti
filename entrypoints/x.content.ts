@@ -341,6 +341,7 @@ async function executeXSinglePost(
     if (!livePostBtn) {
       throw new Error(t('runtimePostButtonDisabled'));
     }
+    await acquireSubmitPermit();
     // A late character or a cleared editor can change the draft after the
     // insertion check, so look once more right before the click. X may be
     // replacing the editor or preview at this moment, so allow it 2 seconds.
@@ -355,7 +356,6 @@ async function executeXSinglePost(
       throw new Error(t(hasVideo ? 'runtimeXVideoAttachmentLost' : 'runtimeImageAttachFailed'));
     }
 
-    await acquireSubmitPermit();
     const submittedAt = Date.now();
     markPostSubmissionStarted(submittedAt);
     await clickElementMarkedInMainWorld(
