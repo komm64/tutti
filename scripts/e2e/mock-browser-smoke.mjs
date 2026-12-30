@@ -4,7 +4,7 @@
  * This launches a fresh Chromium profile with the built MV3 extension loaded,
  * sends every connection of that browser to a local mock server (Playwright
  * routing misses tabs that the extension opens), then exercises:
- *   1. X popup/background/content preview via chrome.runtime.sendMessage
+ *   1. X popup/background/content thread preview via chrome.runtime.sendMessage
  *   2. Options API credential editor rendering
  *   3. X popup UI preview submission
  *   4. Mastodon executePostFlow preview
@@ -77,7 +77,7 @@ try {
   await resetExtensionStorage(popupPage);
   await ensureMockXComposePage(context);
 
-  await runRuntimePreviewSmoke(popupPage);
+  await runRuntimePreviewSmoke(context, popupPage);
   await runOptionsCredentialEditorSmoke(context, extensionId);
   await runPopupPreviewSmoke(context, extensionId);
   await runMastodonSimplePreviewSmoke(context, popupPage);
@@ -203,7 +203,7 @@ async function resetExtensionStorage(page) {
   }, { selectedPlatforms, seedHistory: seedHistoryEntry() });
 }
 
-async function runRuntimePreviewSmoke(page) {
+async function runRuntimePreviewSmoke(ctx, page) {
   console.log('[mock-smoke] runtime preview smoke');
   const text = twoChunkText('runtime');
   const response = await requestPreview(page, 'x', text);
@@ -211,6 +211,7 @@ async function runRuntimePreviewSmoke(page) {
   assert(result?.success === true, `runtime preview did not succeed: ${JSON.stringify(response)}`);
   assert(result.preview === true, `runtime preview result missing preview=true: ${JSON.stringify(result)}`);
   assert(!result.url, `runtime preview result carried a URL: ${JSON.stringify(result)}`);
+  await assertXThreadDraft(ctx, text, 'runtime preview');
 
   const history = await getPostHistory(page);
   assert(history.length === 1 && history[0]?.id === 'seed-history', `preview changed history: ${JSON.stringify(history)}`);
@@ -263,6 +264,7 @@ async function runPopupPreviewSmoke(ctx, extensionId) {
   assert(result?.success === true, `popup preview did not succeed: ${JSON.stringify(doneState)}`);
   assert(result.preview === true, `popup preview result missing preview=true: ${JSON.stringify(result)}`);
   assert(!result.url, `popup preview result carried a URL: ${JSON.stringify(result)}`);
+  await assertXThreadDraft(ctx, text, 'popup preview');
 
   const textareaValue = await page.locator('textarea').inputValue();
   assert(textareaValue === text, 'popup preview cleared the visible draft text');
@@ -442,6 +444,21 @@ async function ensureMockXComposePage(ctx) {
   return page;
 }
 
+/** The mock composer must hold the whole text as a numbered two-post thread, not submitted. */
+async function assertXThreadDraft(ctx, text, label) {
+  const states = [];
+  for (const page of ctx.pages()) {
+    if (new URL(page.url()).hostname !== 'x.com') continue;
+    states.push(await page.evaluate(() => window.__tuttiMockXState()));
+  }
+  assert(states.every((state) => state.submitClicks === 0), `${label} clicked Post: ${JSON.stringify(states)}`);
+  const compact = (value) => value.replace(/\s+/g, '');
+  const filled = states.some(({ chunks }) => chunks.length === 2 &&
+    chunks.every((chunk, index) => chunk.startsWith(`(${index + 1}/2) `)) &&
+    compact(chunks.map((chunk) => chunk.slice('(1/2) '.length)).join('')) === compact(text));
+  assert(filled, `${label} did not fill the X thread: ${JSON.stringify(states)}`);
+}
+
 async function requestPreview(page, platform, text) {
   const requestId = crypto.randomUUID();
   const response = await withTimeout(
@@ -523,6 +540,11 @@ function twoChunkText(label) {
   return (prefix + '0123456789 '.repeat(40)).slice(0, 360);
 }
 
+/**
+ * Follows the parts of X's composer that x.content.ts relies on: intent text
+ * is prefilled, pasted text lands in Draft.js blocks after a short delay, and
+ * every thread item has its own Add button, which inserts after that item.
+ */
 function mockXComposeHtml() {
   return `<!doctype html>
 <html>
@@ -547,38 +569,64 @@ function mockXComposeHtml() {
   </header>
   <main>
     <section role="dialog" aria-label="Compose post">
-      <div id="editors">
-        <div data-testid="tweetTextarea_0" role="textbox" contenteditable="true" aria-label="Post text"></div>
-      </div>
+      <div id="items"></div>
       <input data-testid="fileInput" type="file" multiple style="display:none">
-      <button data-testid="addButton" aria-label="Add post" type="button" onclick="window.__tuttiMockAddEditor()">+</button>
-      <button data-testid="tweetButton" type="button" onclick="window.__tuttiMockSubmit()">Post</button>
+      <button data-testid="tweetButton" type="button" disabled>Post</button>
     </section>
   </main>
   <script>
-    let editorCount = 1;
-    window.__tuttiMockAddEditor = () => {
-      const editor = document.createElement('div');
-      editor.setAttribute('data-testid', 'tweetTextarea_' + editorCount);
-      editor.setAttribute('role', 'textbox');
-      editor.setAttribute('contenteditable', 'true');
-      editor.setAttribute('aria-label', 'Post text ' + editorCount);
-      document.querySelector('#editors').appendChild(editor);
-      editorCount += 1;
-    };
-    window.__tuttiMockSubmit = () => {
-      const id = String(Date.now());
-      localStorage.setItem('tutti:x-latest-post', JSON.stringify({ id, capturedAt: Date.now() }));
-      const link = document.createElement('a');
-      link.href = '/mockuser/status/' + id;
-      link.textContent = Array.from(document.querySelectorAll('[data-testid^="tweetTextarea_"]'))
-        .map((node) => node.textContent || '')
-        .join(' ');
-      document.body.appendChild(link);
-    };
-    document.querySelector('[data-testid="addButton"]').addEventListener('keydown', (event) => {
-      if (event.key === 'Enter' || event.code === 'Enter') window.__tuttiMockAddEditor();
-    });
+    const items = document.querySelector('#items');
+    const postButton = document.querySelector('[data-testid="tweetButton"]');
+    const editors = () => Array.from(items.querySelectorAll('[role="textbox"]'));
+    let submitClicks = 0;
+
+    function readText(editor) {
+      const blocks = Array.from(editor.querySelectorAll('[data-block="true"]'));
+      return blocks.length ? blocks.map((block) => block.textContent).join('\\n') : editor.textContent;
+    }
+    function render(editor, text) {
+      editor.replaceChildren(...text.split('\\n').map((line) => {
+        const block = document.createElement('div');
+        block.dataset.block = 'true';
+        block.textContent = line;
+        return block;
+      }));
+      refresh();
+    }
+    function refresh() {
+      editors().forEach((editor, index) => editor.setAttribute('data-testid', 'tweetTextarea_' + index));
+      postButton.disabled = editors().some((editor) => !readText(editor).trim());
+    }
+    function addItem(previous) {
+      const item = document.createElement('section');
+      item.innerHTML =
+        '<div role="textbox" contenteditable="true" aria-label="Post text"></div>' +
+        '<button data-testid="addButton" aria-label="Add post" type="button">+</button>';
+      const [editor, addButton] = item.children;
+      editor.addEventListener('paste', (event) => {
+        event.preventDefault();
+        const pasted = event.clipboardData.getData('text/plain');
+        setTimeout(() => render(editor, readText(editor) + pasted), 50);
+      });
+      editor.addEventListener('input', refresh);
+      addButton.addEventListener('click', () => addItem(item));
+      addButton.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+        addItem(item);
+      });
+      if (previous) previous.after(item);
+      else items.append(item);
+      refresh();
+      editor.focus();
+      return editor;
+    }
+
+    const first = addItem();
+    const prefill = new URLSearchParams(location.search).get('text');
+    if (prefill) render(first, prefill);
+    postButton.addEventListener('click', () => { submitClicks += 1; });
+    window.__tuttiMockXState = () => ({ chunks: editors().map(readText), submitClicks });
   </script>
 </body>
 </html>`;
