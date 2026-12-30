@@ -198,5 +198,8 @@
   "userActionRequiredNotifyTitle": { "message": "Tutti necesită acțiunea ta" },
   "userActionRequiredCaptcha": { "message": "Finalizează CAPTCHA în fila $PLATFORM$. Publicarea va continua automat.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "Finalizează confirmarea în fila $PLATFORM$. Publicarea va continua automat.", "placeholders": { "PLATFORM": { "content": "$1" } } },
-  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky: confirmarea nu a fost finalizată în 5 minute" }
+  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky: confirmarea nu a fost finalizată în 5 minute" },
+  "failureReasonAccountRestricted": { "message": "Este posibil ca acest cont să fie blocat sau suspendat" },
+  "failureGuidanceAccountRestricted": { "message": "Deschide $PLATFORM$ în browser și verifică starea contului. Tutti s-a oprit și nu va reîncerca automat.", "placeholders": { "PLATFORM": { "content": "$1" } } },
+  "responsibleUseDialogPageOperation": { "message": "Tutti operează pagina site-ului în locul tău. Unele servicii pot restricționa sau suspenda conturile care folosesc astfel de instrumente. Folosește-l după propria judecată." }
 }

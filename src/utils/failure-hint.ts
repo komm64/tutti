@@ -245,6 +245,13 @@ function classifyUserAction(
       ctas: [{ kind: 'wait' as const, label: t('failureCtaWaitFiveMinutes') }, { kind: 'report' as const, label: t('errorReportButton') }],
     };
   }
+  if (action === 'account-restricted') {
+    return {
+      reason: t('failureReasonAccountRestricted'),
+      guidance: t('failureGuidanceAccountRestricted', platform),
+      ctas: [...open, { kind: 'retry' as const, label: t('failureCtaRetry') }, { kind: 'report' as const, label: t('errorReportButton') }],
+    };
+  }
   if (action === 'report-ui-change') {
     return {
       reason: t('failureReasonSelector'),

@@ -1,10 +1,10 @@
 import type { PlatformId, PostResultMessage, PostToPlatformMessage } from '../messages';
 import { log } from '../utils/logger';
-import { t } from '../utils/i18n';
 import { waitForWebActionPacing } from '../utils/web-action-pacing';
 import { withTimeout } from '../utils/promise-timeout';
 import { waitForTabComplete } from './tab-management';
 import { retryTransientTabAction } from './tab-action-retry';
+import { accountStopForUrl, readTabAccountStop } from './tab-account-stop';
 
 // Text/image automation must not hold a serial posting lane for many minutes.
 // Video retains a larger budget because platforms can spend several minutes
@@ -60,13 +60,14 @@ export async function sendPostMessageWhenReady(
       return response;
     } catch (e) {
       if (!isMissingReceiverError(e)) throw e;
-      const loginError = await buildMissingReceiverLoginError(tabId, message.platform);
-      if (loginError) {
+      const stop = await readTabAccountStop(tabId, message.platform);
+      if (stop) {
         return {
           type: 'POST_RESULT',
           platform: message.platform,
           success: false,
-          error: loginError,
+          flow: { submitReached: false, failedStep: 'verify-login' },
+          ...stop,
         };
       }
       if (!injectedFederatedScript) {
@@ -99,22 +100,11 @@ export async function buildMissingReceiverLoginError(
   tabId: number,
   platform?: PlatformId,
 ): Promise<string | null> {
-  const tab = await browser.tabs.get(tabId).catch(() => null);
-  const urlError = buildLoginRedirectErrorForUrl(tab?.url ?? tab?.pendingUrl ?? '');
-  if (urlError) return urlError;
-
-  // YouTube sign-in can redirect to accounts.google.com. Tutti intentionally
-  // avoids requesting that host permission, so tabs.get() cannot reveal the URL.
-  if (!tab?.url && !tab?.pendingUrl && platform === 'youtube') {
-    return `${t('failureReasonLogin')} (YouTube / Google)`;
-  }
-  return null;
+  return (await readTabAccountStop(tabId, platform))?.error ?? null;
 }
 
 export function buildLoginRedirectErrorForUrl(url: string): string | null {
-  const host = parseHost(url);
-  if (!host || !looksLikeLoginRedirect(url, host)) return null;
-  return `${t('failureReasonLogin')} (${host})`;
+  return accountStopForUrl(url)?.error ?? null;
 }
 
 export function isMissingReceiverError(err: unknown): boolean {
@@ -123,19 +113,6 @@ export function isMissingReceiverError(err: unknown): boolean {
     msg.includes('Receiving end does not exist') ||
     msg.includes('Could not establish connection')
   );
-}
-
-function looksLikeLoginRedirect(url: string, host: string): boolean {
-  if (/accounts\.google\.com$/i.test(host)) return true;
-  return /(?:^|[/?#&])(?:login|signin|sign-in|auth|accountchooser)(?:[/?#&=]|$)/i.test(url);
-}
-
-function parseHost(url: string): string | null {
-  try {
-    return new URL(url).hostname;
-  } catch {
-    return null;
-  }
 }
 
 async function tryInjectFederatedContentScripts(tabId: number, platform: PlatformId): Promise<boolean> {

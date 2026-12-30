@@ -198,5 +198,8 @@
   "userActionRequiredNotifyTitle": { "message": "Tutti cần bạn thao tác" },
   "userActionRequiredCaptcha": { "message": "Hãy hoàn tất CAPTCHA trong thẻ $PLATFORM$. Việc đăng bài sẽ tự động tiếp tục.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "Hãy hoàn tất bước xác nhận trong thẻ $PLATFORM$. Việc đăng bài sẽ tự động tiếp tục.", "placeholders": { "PLATFORM": { "content": "$1" } } },
-  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky: bước xác nhận chưa hoàn tất trong vòng 5 phút" }
+  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky: bước xác nhận chưa hoàn tất trong vòng 5 phút" },
+  "failureReasonAccountRestricted": { "message": "Tài khoản này có thể đã bị khóa hoặc đình chỉ" },
+  "failureGuidanceAccountRestricted": { "message": "Mở $PLATFORM$ trong trình duyệt và kiểm tra trạng thái tài khoản. Tutti đã dừng và sẽ không tự động thử lại.", "placeholders": { "PLATFORM": { "content": "$1" } } },
+  "responsibleUseDialogPageOperation": { "message": "Tutti thao tác trên trang của dịch vụ thay cho bạn. Một số dịch vụ có thể hạn chế hoặc đình chỉ tài khoản dùng công cụ như vậy. Hãy sử dụng theo phán đoán của riêng bạn." }
 }

@@ -14,6 +14,7 @@ export type UserActionCategory =
   | 'check-post-before-retry'
   | 'fix-media'
   | 'wait'
+  | 'account-restricted'
   | 'report-ui-change';
 
 export type PostFlowStep = string;

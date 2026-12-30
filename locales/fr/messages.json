@@ -198,5 +198,8 @@
   "userActionRequiredNotifyTitle": { "message": "Tutti a besoin de ton intervention" },
   "userActionRequiredCaptcha": { "message": "Termine le CAPTCHA dans l'onglet $PLATFORM$. La publication reprendra automatiquement.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "Termine la confirmation dans l'onglet $PLATFORM$. La publication reprendra automatiquement.", "placeholders": { "PLATFORM": { "content": "$1" } } },
-  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky : la confirmation n'a pas été effectuée dans les 5 minutes" }
+  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky : la confirmation n'a pas été effectuée dans les 5 minutes" },
+  "failureReasonAccountRestricted": { "message": "Ce compte est peut-être verrouillé ou suspendu" },
+  "failureGuidanceAccountRestricted": { "message": "Ouvre $PLATFORM$ dans ton navigateur et vérifie l'état du compte. Tutti s'est arrêté et ne réessaiera pas automatiquement.", "placeholders": { "PLATFORM": { "content": "$1" } } },
+  "responsibleUseDialogPageOperation": { "message": "Tutti manipule la page du site à ta place. Certains services peuvent restreindre ou suspendre les comptes qui utilisent ce type d'outil. Utilise-le selon ton propre jugement." }
 }

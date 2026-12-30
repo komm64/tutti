@@ -198,5 +198,8 @@
   "userActionRequiredNotifyTitle": { "message": "Tutti ต้องการให้คุณดำเนินการ" },
   "userActionRequiredCaptcha": { "message": "ทำ CAPTCHA ในแท็บ $PLATFORM$ ให้เสร็จ การโพสต์จะดำเนินต่อโดยอัตโนมัติ", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "ดำเนินการยืนยันในแท็บ $PLATFORM$ ให้เสร็จ การโพสต์จะดำเนินต่อโดยอัตโนมัติ", "placeholders": { "PLATFORM": { "content": "$1" } } },
-  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky: การยืนยันไม่เสร็จสิ้นภายใน 5 นาที" }
+  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky: การยืนยันไม่เสร็จสิ้นภายใน 5 นาที" },
+  "failureReasonAccountRestricted": { "message": "บัญชีนี้อาจถูกล็อกหรือถูกระงับ" },
+  "failureGuidanceAccountRestricted": { "message": "เปิด $PLATFORM$ ในเบราว์เซอร์และตรวจสอบสถานะบัญชี Tutti หยุดทำงานแล้วและจะไม่ลองใหม่โดยอัตโนมัติ", "placeholders": { "PLATFORM": { "content": "$1" } } },
+  "responsibleUseDialogPageOperation": { "message": "Tutti ควบคุมหน้าเว็บของเว็บไซต์แทนคุณ บางบริการอาจจำกัดหรือระงับบัญชีที่ใช้เครื่องมือลักษณะนี้ โปรดใช้ตามวิจารณญาณของคุณเอง" }
 }

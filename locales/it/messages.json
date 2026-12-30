@@ -198,5 +198,8 @@
   "userActionRequiredNotifyTitle": { "message": "Tutti richiede il tuo intervento" },
   "userActionRequiredCaptcha": { "message": "Completa il CAPTCHA nella scheda $PLATFORM$. La pubblicazione riprenderà automaticamente.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "Completa la conferma nella scheda $PLATFORM$. La pubblicazione riprenderà automaticamente.", "placeholders": { "PLATFORM": { "content": "$1" } } },
-  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky: la conferma non è stata completata entro 5 minuti" }
+  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky: la conferma non è stata completata entro 5 minuti" },
+  "failureReasonAccountRestricted": { "message": "Questo account potrebbe essere bloccato o sospeso" },
+  "failureGuidanceAccountRestricted": { "message": "Apri $PLATFORM$ nel browser e controlla lo stato dell'account. Tutti si è fermato e non riproverà automaticamente.", "placeholders": { "PLATFORM": { "content": "$1" } } },
+  "responsibleUseDialogPageOperation": { "message": "Tutti utilizza la pagina del sito al posto tuo. Alcuni servizi possono limitare o sospendere gli account che usano strumenti di questo tipo. Usalo a tua discrezione." }
 }

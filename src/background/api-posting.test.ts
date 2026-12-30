@@ -275,6 +275,15 @@ describe('tryApiPath', () => {
       expect(await tryApiPath('bluesky', 'hello')).toBe('no-credentials');
     });
 
+    it.each([
+      'createRecord 429: {"error":"RateLimitExceeded","message":"401 InvalidToken"}',
+      'createRecord 401: {"error":"AccountTakedown"}',
+    ])('does not fall back to the DOM path after %s', async (error) => {
+      stubSession(VALID_JWT);
+      postBlueskySession.mockResolvedValueOnce({ success: false, error });
+      expect(await tryApiPath('bluesky', 'hello')).toMatchObject({ success: false, error });
+    });
+
     it('keeps uncertain results instead of falling back', async () => {
       stubSession(VALID_JWT);
       postBlueskySession.mockResolvedValueOnce({ success: false, uncertain: true, error: 'network' });

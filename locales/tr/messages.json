@@ -198,5 +198,8 @@
   "userActionRequiredNotifyTitle": { "message": "Tutti işleminizi bekliyor" },
   "userActionRequiredCaptcha": { "message": "$PLATFORM$ sekmesindeki CAPTCHA doğrulamasını tamamlayın. Gönderim otomatik olarak devam edecek.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "$PLATFORM$ sekmesindeki onayı tamamlayın. Gönderim otomatik olarak devam edecek.", "placeholders": { "PLATFORM": { "content": "$1" } } },
-  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky: onay 5 dakika içinde tamamlanmadı" }
+  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky: onay 5 dakika içinde tamamlanmadı" },
+  "failureReasonAccountRestricted": { "message": "Bu hesap kilitlenmiş veya askıya alınmış olabilir" },
+  "failureGuidanceAccountRestricted": { "message": "Tarayıcınızda $PLATFORM$ sitesini açıp hesabın durumunu kontrol edin. Tutti durdu ve otomatik olarak yeniden denemeyecek.", "placeholders": { "PLATFORM": { "content": "$1" } } },
+  "responsibleUseDialogPageOperation": { "message": "Tutti, sitenin sayfasını sizin yerinize kullanır. Bazı hizmetler bu tür araçları kullanan hesapları kısıtlayabilir veya askıya alabilir. Kendi takdirinize göre kullanın." }
 }

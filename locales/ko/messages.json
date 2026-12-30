@@ -198,5 +198,8 @@
   "userActionRequiredNotifyTitle": { "message": "Tutti: 사용자 작업이 필요합니다" },
   "userActionRequiredCaptcha": { "message": "$PLATFORM$ 탭에서 CAPTCHA를 완료하세요. 완료되면 게시가 자동으로 재개됩니다.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "$PLATFORM$ 탭에서 확인 작업을 완료하세요. 완료되면 게시가 자동으로 재개됩니다.", "placeholders": { "PLATFORM": { "content": "$1" } } },
-  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky: 5분 이내에 확인 작업이 완료되지 않았습니다" }
+  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky: 5분 이내에 확인 작업이 완료되지 않았습니다" },
+  "failureReasonAccountRestricted": { "message": "이 계정이 잠겼거나 정지되었을 수 있습니다" },
+  "failureGuidanceAccountRestricted": { "message": "브라우저에서 $PLATFORM$을(를) 열어 계정 상태를 확인하세요. Tutti는 중단되었으며 자동으로 다시 시도하지 않습니다.", "placeholders": { "PLATFORM": { "content": "$1" } } },
+  "responsibleUseDialogPageOperation": { "message": "Tutti는 사용자를 대신해 사이트 페이지를 조작합니다. 일부 서비스는 이러한 도구를 사용하는 계정을 제한하거나 정지할 수 있습니다. 본인의 판단에 따라 사용하세요." }
 }

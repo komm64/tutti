@@ -11,6 +11,7 @@ import { postViaApi as postMastodonApi } from '../api/mastodon';
 import { postViaApi as postMisskeyApi } from '../api/misskey';
 import type { ApiPostResult } from '../api/types';
 import { getLastSeenUsers } from '../storage/platform-users';
+import { classifyAccountStop } from '../utils/account-stop';
 import { getApiCredentials } from '../utils/api-credentials';
 import { log } from '../utils/logger';
 import {
@@ -151,6 +152,9 @@ function normalizeHandle(handle: string): string {
  */
 function fallbackOnRejectedSession(result: ApiPostResult): ApiPostResult | 'no-credentials' {
   if (result.success || result.uncertain) return result;
+  // An expired token is what the DOM path can fix; a held-back account is not.
+  const stop = classifyAccountStop({ error: result.error });
+  if (stop && stop !== 'login') return result;
   if (/ExpiredToken|InvalidToken|AuthMissing|\b401\b/i.test(result.error ?? '')) {
     log.warn('bluesky borrowed web session rejected; falling back to DOM path');
     return 'no-credentials';

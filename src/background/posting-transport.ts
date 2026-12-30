@@ -9,14 +9,11 @@ import type {
   PostToPlatformMessage,
 } from '../messages';
 import { getLastSeenUsers } from '../storage';
+import { classifyAccountStop, isAccountStopAction } from '../utils/account-stop';
+import { accountStopFailure } from '../utils/account-stop-result';
 import { t } from '../utils/i18n';
 import { log } from '../utils/logger';
-import {
-  buildLoginRedirectErrorForUrl,
-  buildMissingReceiverLoginError,
-  isMissingReceiverError,
-  sendPostMessageWhenReady,
-} from './content-dispatch';
+import { sendPostMessageWhenReady } from './content-dispatch';
 import {
   buildDomPostAttempts,
   type DomPostAttempt,
@@ -42,6 +39,7 @@ import {
   unconfirmedPostResult,
   withFlow,
 } from './post-result-policy';
+import { accountStopForUrl, readTabAccountStop } from './tab-account-stop';
 import { closeTabSafely, openOrFocusTab } from './tab-management';
 import type {
   PostExecutionOptions,
@@ -267,16 +265,13 @@ export function createPostingTransport(options: PostingTransportOptions) {
     try {
       let currentTab = await browser.tabs.get(tab.id).catch(() => tab);
       let tabUrlBefore = currentTab.url ?? currentTab.pendingUrl;
-      const loginRedirectError = buildLoginRedirectErrorForUrl(
-        currentTab.url ?? currentTab.pendingUrl ?? '',
-      );
-      if (loginRedirectError) {
+      const initialStop = accountStopForUrl(tabUrlBefore);
+      if (initialStop) {
         return withFlow({
           type: 'POST_RESULT',
           platform: adapter.id,
           success: false,
-          userAction: 'sign-in',
-          error: loginRedirectError,
+          ...initialStop,
         }, {
           ...baseFlow,
           tabUrlBefore,
@@ -308,24 +303,6 @@ export function createPostingTransport(options: PostingTransportOptions) {
       try {
         response = await sendPostMessageWhenReady(tab.id, message);
       } catch (error) {
-        if (isMissingReceiverError(error)) {
-          const loginError = await buildMissingReceiverLoginError(tab.id, adapter.id);
-          if (loginError) {
-            return {
-              type: 'POST_RESULT',
-              platform: adapter.id,
-              success: false,
-              userAction: 'sign-in',
-              flow: {
-                ...baseFlow,
-                tabUrlBefore,
-                failedStep: 'verify-login',
-                submitReached: false,
-              },
-              error: loginError,
-            };
-          }
-        }
         const recovered = await options.confirmation
           .recoverFromAmbiguousDispatchFailure(
             error,
@@ -383,6 +360,11 @@ export function createPostingTransport(options: PostingTransportOptions) {
             error: undefined,
           };
         }
+        // Returned, not thrown: a throw would open a fresh composer and retry.
+        if (
+          isAccountStopAction(response.userAction) &&
+          response.flow?.submitReached !== true
+        ) return response;
         throw new PostFlowError(
           response.error ?? t('runtimePostFailed'),
           response.flow,
@@ -406,6 +388,18 @@ export function createPostingTransport(options: PostingTransportOptions) {
         submitReached: withUrl.flow?.submitReached ?? true,
       });
     } catch (error) {
+      const failedFlow = error instanceof PostFlowError ? error.flow : undefined;
+      const stop = !response?.success && failedFlow?.submitReached !== true
+        ? await readTabAccountStop(tab.id, adapter.id)
+        : undefined;
+      if (stop) {
+        return withFlow({
+          type: 'POST_RESULT',
+          platform: adapter.id,
+          success: false,
+          ...stop,
+        }, { ...baseFlow, failedStep: 'verify-login', ...failedFlow });
+      }
       const preserveFailedMediaCompose =
         autoPost &&
         rawImages?.length;
@@ -475,11 +469,14 @@ export function resolveApiPostOutcome(
       failedStep: 'capture-url',
     });
   }
+  const error = apiResult.error ?? t('runtimeUnknownError');
+  const stop = classifyAccountStop({ error });
   return withFlow({
     type: 'POST_RESULT',
     platform,
     success: false,
-    error: apiResult.error ?? t('runtimeUnknownError'),
+    error,
+    ...(stop && accountStopFailure(stop, error)),
   }, {
     ...flow,
     submitReached: false,

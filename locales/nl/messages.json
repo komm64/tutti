@@ -198,5 +198,8 @@
   "userActionRequiredNotifyTitle": { "message": "Tutti heeft je invoer nodig" },
   "userActionRequiredCaptcha": { "message": "Voltooi de CAPTCHA in het tabblad $PLATFORM$. Het plaatsen wordt automatisch hervat.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "Voltooi de bevestiging in het tabblad $PLATFORM$. Het plaatsen wordt automatisch hervat.", "placeholders": { "PLATFORM": { "content": "$1" } } },
-  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky: de bevestiging is niet binnen 5 minuten voltooid" }
+  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky: de bevestiging is niet binnen 5 minuten voltooid" },
+  "failureReasonAccountRestricted": { "message": "Dit account is mogelijk vergrendeld of opgeschort" },
+  "failureGuidanceAccountRestricted": { "message": "Open $PLATFORM$ in je browser en controleer de status van het account. Tutti is gestopt en probeert het niet automatisch opnieuw.", "placeholders": { "PLATFORM": { "content": "$1" } } },
+  "responsibleUseDialogPageOperation": { "message": "Tutti bedient de pagina van de site voor je. Sommige diensten kunnen accounts die zulke tools gebruiken beperken of opschorten. Gebruik het naar eigen inzicht." }
 }

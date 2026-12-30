@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractMediaUploadFailure } from './media-upload-result';
+import { extractMediaUploadFailure, isRateLimitedUpload } from './media-upload-result';
 
 describe('extractMediaUploadFailure', () => {
   it('extracts Tumblr daily media limits from a completed 403 response', () => {
@@ -49,5 +49,14 @@ describe('extractMediaUploadFailure', () => {
         },
       },
     })).toBe('TranscodeFailed');
+  });
+});
+
+describe('isRateLimitedUpload', () => {
+  it('reads the status of either payload shape and nothing else', () => {
+    expect(isRateLimitedUpload({ status: 429, error: 'Upload quota exceeded' })).toBe(true);
+    expect(isRateLimitedUpload({ meta: { status: 429 } })).toBe(true);
+    expect(isRateLimitedUpload({ status: 403, error: '429' })).toBe(false);
+    expect(isRateLimitedUpload(null)).toBe(false);
   });
 });

@@ -37,6 +37,7 @@ import type {
 import { initLogLevelFromSettings, log } from './logger';
 import { buildDiagnosis } from './diagnose';
 import { detectAndReportUser } from './user-detect';
+import { detectPageAccountStop, withPageAccountStop } from './account-stop-result';
 import { t } from './i18n';
 import { decodeMessage } from './message-decoder';
 import {
@@ -127,6 +128,19 @@ export function bootstrapContentScript<S extends Record<string, string>>(
       resetPostSubmissionState();
       const hideStatusBanner = showPostingStatusBanner(displayName, msg.dryRun === true);
       try {
+        const stop = detectPageAccountStop();
+        if (stop) {
+          markPostStepFailed('verify-login');
+          log.warn(`${platform}: page is not ready for posting: ${stop.error}`);
+          sendResponse({
+            type: 'POST_RESULT',
+            platform,
+            success: false,
+            ...stop,
+            flow: getPostSubmissionTrace({ mode: msg.dryRun ? 'preview' : 'post' }),
+          } satisfies PostResultMessage);
+          return;
+        }
         // v0.4.83: multi-account 誤爆 guard。 popup が想定していた user
         // (msg.expectedUser) と post 直前の active user を比較し、 別 account に
         // 切替わってたら abort。 detection が null (= 未検出 / 検出失敗) の場合は
@@ -163,7 +177,7 @@ export function bootstrapContentScript<S extends Record<string, string>>(
           msg.textChunks,
           msg.expectedUser,
         );
-        sendResponse({
+        sendResponse(withPageAccountStop({
           ...result,
           flow: {
             ...getPostSubmissionTrace({
@@ -172,12 +186,12 @@ export function bootstrapContentScript<S extends Record<string, string>>(
             ...result.flow,
             submitReached: result.flow?.submitReached ?? getPostSubmissionTrace().submitReached,
           },
-        } satisfies PostResultMessage);
+        }));
       } catch (err) {
         markPostStepFailed();
         const message = err instanceof Error ? err.message : String(err);
         log.warn(`${platform}: POST_TO_PLATFORM failed: ${message}`);
-        sendResponse({
+        sendResponse(withPageAccountStop({
           type: 'POST_RESULT',
           platform,
           success: false,
@@ -187,7 +201,7 @@ export function bootstrapContentScript<S extends Record<string, string>>(
             mode: msg.dryRun ? 'preview' : 'post',
           }),
           error: message,
-        } satisfies PostResultMessage);
+        }));
       } finally {
         hideStatusBanner();
       }
