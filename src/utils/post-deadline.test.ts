@@ -109,6 +109,25 @@ describe('page work after the post deadline', () => {
     expect(await preview).toMatchObject({ success: true });
   });
 
+  it.each([
+    ['ignores a second copy of the page script', 'extension-id', 1],
+    ['replaces a copy orphaned by an extension update', undefined, 2],
+  ])('%s', (_label, id, listeners) => {
+    vi.stubGlobal('__tuttiPageScriptRuntime', undefined);
+    const addListener = vi.fn();
+    const start = () => bootstrapContentScript({
+      platform: 'mastodon',
+      displayName: 'Mastodon',
+      selectors: {},
+      detectUser: () => null,
+      runPost: submit,
+    });
+    vi.stubGlobal('browser', { ...originalBrowser, runtime: { id, onMessage: { addListener } } });
+    start();
+    start();
+    expect(addListener).toHaveBeenCalledTimes(listeners);
+  });
+
   it('does not count a refused click as a submit', () => {
     resetPostSubmissionState(Date.now());
     expect(() => markPostSubmissionStarted()).toThrow();

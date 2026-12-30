@@ -8,7 +8,9 @@ describe('page-world click through the real message listener', () => {
   beforeAll(async () => {
     vi.stubGlobal('defineContentScript', (definition: unknown) => definition);
     const helper = (await import('../../entrypoints/inject-helper.content')).default;
-    await (helper as unknown as { main: () => unknown }).main();
+    const { main } = helper as unknown as { main: () => unknown };
+    await main();
+    await main(); // Injected again by the background: must not click twice.
   });
 
   afterEach(() => {

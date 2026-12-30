@@ -155,6 +155,7 @@ interface UploadTracker {
 
 declare global {
   interface Window {
+    __tuttiRequestListenerInstalled?: boolean;
     __tuttiUploadHookInstalled?: boolean;
     __tuttiUpload?: UploadTracker;
     /**
@@ -180,6 +181,11 @@ export default defineContentScript({
   world: 'MAIN',
   runAt: 'document_start',
   main() {
+    // The background can inject this file into a page that already has it. A
+    // second listener would run every click and upload twice.
+    if (window.__tuttiRequestListenerInstalled) return;
+    window.__tuttiRequestListenerInstalled = true;
+
     /**
      * SNS のメディアアップロード API URL を判定する正規表現。
      * 検証済み(2026-04-30):

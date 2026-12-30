@@ -83,10 +83,24 @@ export interface BootstrapOptions<S extends Record<string, string>> {
   ) => boolean | undefined;
 }
 
+/**
+ * The background injects the page script when no receiver answers. The page may
+ * just have been loading, so the manifest's own copy can start as well. Both
+ * would receive the same request and post it twice.
+ * An orphaned copy (extension updated) has no runtime id and does not count.
+ */
+function claimPage(): boolean {
+  const page = globalThis as { __tuttiPageScriptRuntime?: { id?: string } };
+  if (page.__tuttiPageScriptRuntime?.id) return false;
+  page.__tuttiPageScriptRuntime = browser.runtime;
+  return true;
+}
+
 export function bootstrapContentScript<S extends Record<string, string>>(
   opts: BootstrapOptions<S>,
 ): void {
   const { platform, displayName, selectors, detectUser, runPost, extraHandler } = opts;
+  if (!claimPage()) return;
   let realPostRunning = false;
 
   browser.runtime.onMessage.addListener((rawMsg, _sender, sendResponse) => {
