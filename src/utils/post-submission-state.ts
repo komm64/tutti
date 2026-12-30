@@ -3,9 +3,11 @@ import type {
   PostFlowTrace,
   PostStageTiming,
 } from '../messages';
+import { t } from './i18n';
 
 let submissionStarted = false;
 let submissionStartedAt: number | undefined;
+let postDeadlineAt = Infinity;
 let currentStep: PostFlowStep | undefined;
 let currentStepStartedAt: number | undefined;
 let lastCompletedStep: PostFlowStep | undefined;
@@ -15,7 +17,8 @@ let stageTimings: PostStageTiming[] = [];
 
 const MAX_STAGE_TIMINGS = 64;
 
-export function resetPostSubmissionState(): void {
+export function resetPostSubmissionState(deadlineAt = Infinity): void {
+  postDeadlineAt = deadlineAt;
   submissionStarted = false;
   submissionStartedAt = undefined;
   currentStep = undefined;
@@ -26,7 +29,17 @@ export function resetPostSubmissionState(): void {
   stageTimings = [];
 }
 
+/**
+ * After the deadline the background has already told the user to check the SNS,
+ * so a late click could create a second post (tutti-issues#159).
+ */
+export function assertPostDeadlineNotPassed(): void {
+  if (Date.now() >= postDeadlineAt) throw new Error(t('runtimeSnsPageNoResponse'));
+}
+
+/** Call immediately before the final click; throws once the deadline has passed. */
 export function markPostSubmissionStarted(startedAt = Date.now()): void {
+  assertPostDeadlineNotPassed();
   submissionStarted = true;
   submissionStartedAt = startedAt;
   markPostStepCompleted('click-submit');

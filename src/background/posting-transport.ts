@@ -92,6 +92,7 @@ export function createPostingTransport(options: PostingTransportOptions) {
     for (let index = 0; index < attempts.length; index += 1) {
       const attempt = attempts[index]!;
       if (attempt.delayBeforeMs) await sleep(attempt.delayBeforeMs);
+      postOptions.signal?.throwIfAborted();
       try {
         return await postSingleChunk(
           adapter,
@@ -190,6 +191,7 @@ export function createPostingTransport(options: PostingTransportOptions) {
         cw,
         visibility,
         replyToUrl,
+        postOptions.signal,
       );
       const apiOutcome = resolveApiPostOutcome(
         adapter.id,
@@ -294,6 +296,7 @@ export function createPostingTransport(options: PostingTransportOptions) {
         textChunks,
         images,
         dryRun,
+        deadlineAt: postOptions.deadlineAt,
         expectedUser,
         cw,
         visibility,
@@ -301,7 +304,7 @@ export function createPostingTransport(options: PostingTransportOptions) {
 
       const dispatchStartedAt = Date.now();
       try {
-        response = await sendPostMessageWhenReady(tab.id, message);
+        response = await sendPostMessageWhenReady(tab.id, message, postOptions.signal);
       } catch (error) {
         const recovered = await options.confirmation
           .recoverFromAmbiguousDispatchFailure(

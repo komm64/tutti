@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PostRequestMessage, PostResultMessage } from '../messages';
 import { POST_MESSAGE_RESPONSE_TIMEOUT_MS } from './content-dispatch';
 import { createPostRequestHandler } from './post-request-handler';
+import type { PostExecutionOptions } from './posting-orchestrator-contract';
 import { createPostingStateManager } from './posting-state';
 import { createSubmissionGuard } from './submission-guard';
 
@@ -380,7 +381,11 @@ describe('post request settings boundary', () => {
         getMessage: vi.fn((key: string) => key),
       },
     });
-    const postToPlatform = vi.fn(() => new Promise<PostResultMessage>(() => {}));
+    let execution: PostExecutionOptions | undefined;
+    const postToPlatform = vi.fn((...args: unknown[]) => {
+      execution = args[6] as PostExecutionOptions;
+      return new Promise<PostResultMessage>(() => {});
+    });
     const handler = createPostRequestHandler({
       submissionGuard: createSubmissionGuard(),
       openedTabs: {
@@ -404,7 +409,9 @@ describe('post request settings boundary', () => {
       text: 'posting window closure test',
       platforms: ['x'],
     });
-    await vi.waitFor(() => expect(createWindow).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(postToPlatform).toHaveBeenCalledTimes(1));
+    expect(execution?.signal?.aborted).toBe(false);
+    expect(execution?.deadlineAt).toBeLessThanOrEqual(Date.now() + POST_MESSAGE_RESPONSE_TIMEOUT_MS);
     if (failedStep === 'platform-timeout') {
       await vi.advanceTimersByTimeAsync(POST_MESSAGE_RESPONSE_TIMEOUT_MS);
     } else {
@@ -412,6 +419,8 @@ describe('post request settings boundary', () => {
     }
     const [result] = await resultPromise;
 
+    // The abandoned work must not submit after the user was told to check.
+    expect(execution?.signal?.aborted).toBe(true);
     expect(result).toMatchObject({
       platform: 'x',
       success: false,

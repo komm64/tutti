@@ -2,6 +2,7 @@ import type { ImageAttachment } from '../messages';
 import { sleep, waitForElement, waitForStableCondition } from './dom';
 import { t } from './i18n';
 import { log } from './logger';
+import { assertPostDeadlineNotPassed } from './post-submission-state';
 import { waitForWebActionPacing, type WebActionKind } from './web-action-pacing';
 
 const REQ_TAG = 'tutti-inject-req-v1';
@@ -247,6 +248,7 @@ export async function clickElementInMainWorld(
   if (pacing !== false) {
     await waitForWebActionPacing(pacing);
   }
+  assertPostDeadlineNotPassed();
   const result = await sendInjectRequest({
     mode: 'click',
     selector,

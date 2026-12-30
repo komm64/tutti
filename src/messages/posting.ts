@@ -82,6 +82,8 @@ export interface PostToPlatformMessage {
   textChunks?: string[];
   images?: ImageAttachment[];
   dryRun?: boolean;
+  /** Epoch ms after which the page must not click anything for this request. */
+  deadlineAt?: number;
   expectedUser?: string;
   cw?: string;
   visibility?: 'public' | 'unlisted' | 'private' | 'direct';

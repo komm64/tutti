@@ -595,6 +595,42 @@ describe('platform poster transport boundaries', () => {
     expect(mocks.closeTabSafely).toHaveBeenCalledOnce();
   });
 
+  it('does not open a new composer after the request was cancelled', async () => {
+    mocks.resolveAdapter.mockResolvedValue(adapter('x'));
+    mocks.tryApiPath.mockResolvedValue('no-credentials');
+    const cancellation = new AbortController();
+    mocks.sendPostMessageWhenReady.mockImplementation(async () => {
+      cancellation.abort(new Error('cancelled'));
+      return {
+        type: 'POST_RESULT',
+        platform: 'x',
+        success: false,
+        flow: { mode: 'post', submitReached: false, failedStep: 'wait-submit' },
+        error: 'button did not become ready',
+      } satisfies PostResultMessage;
+    });
+
+    const result = await createPoster().postToPlatform(
+      'x',
+      'hello',
+      undefined,
+      undefined,
+      undefined,
+      true,
+      { signal: cancellation.signal, deadlineAt: 12_345 },
+    );
+
+    expect(result).toMatchObject({ success: false, error: 'cancelled' });
+    expect(mocks.openOrFocusTab).toHaveBeenCalledOnce();
+    expect(mocks.sendPostMessageWhenReady).toHaveBeenCalledOnce();
+    expect(mocks.sendPostMessageWhenReady).toHaveBeenCalledWith(
+      42,
+      expect.objectContaining({ deadlineAt: 12_345 }),
+      cancellation.signal,
+    );
+    expect(mocks.tryApiPath.mock.calls[0]?.at(-1)).toBe(cancellation.signal);
+  });
+
   it('closes a failed text-only preview tab before opening the retry', async () => {
     const x = adapter('x');
     mocks.resolveAdapter.mockResolvedValue(x);
