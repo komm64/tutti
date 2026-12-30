@@ -173,7 +173,7 @@ async function verifyOgPost(
   // X は未ログイン HTML を HTTP 200 で返すため、 verified=true でも caption-missing
   // になることがある。
   log.info(`${platform}: og fetch 不十分、 DOM verify に fallback`);
-  return await verifyViaDomTab(platform, postUrl, expected, policy);
+  return await verifyViaDomTab(platform, postUrl, expected, policy, r1);
 }
 
 /**
@@ -185,6 +185,7 @@ async function verifyViaDomTab(
   postUrl: string,
   expected: VerifyExpectation,
   policy: OgVerificationPolicy,
+  first: VerifyResult,
 ): Promise<VerifyResult> {
   let verifyTab: Browser.tabs.Tab | undefined;
   try {
@@ -219,23 +220,33 @@ async function verifyViaDomTab(
               (resp.hasVideo === true)
             )
           : undefined;
-        latestResult = buildVerifyResult(expected, {
+        const result = buildVerifyResult(expected, {
           text,
           hasImages,
           hasVideo,
           links: expected.expectedUrls?.length ? extractHttpUrls(text) : undefined,
         });
-        const hasHardIssue = latestResult.issues.some((issue) => issue.severity === 'error');
-        if (!hasHardIssue && (policy.acceptDomResult?.(latestResult) ?? true)) {
-          return latestResult;
+        const hasHardIssue = result.issues.some((issue) => issue.severity === 'error');
+        if (!hasHardIssue && (policy.acceptDomResult?.(result) ?? true)) {
+          return result;
         }
+        // A page without any text shows nothing yet, so nothing is missing from
+        // the post because of it (tutti-issues#162).
+        if (text.trim()) latestResult = result;
       } catch { /* content script not ready yet */ }
     }
     if (latestResult) return latestResult;
     if (!resp || resp.type !== 'VERIFY_POST_DOM_RESULT') {
       return { verified: false, issues: [{ kind: 'verify-error', message: 'verify tab content script 未応答', severity: 'warn' }] };
     }
-    return { verified: false, issues: [{ kind: 'verify-error', message: 'verify tab DOM 取得失敗', severity: 'warn' }] };
+    log.warn(`${platform}: verify tab stayed blank; the post could not be checked`);
+    return {
+      verified: false,
+      issues: [
+        ...firstCheckIssues(first),
+        { kind: 'verify-error', message: 'The post page stayed blank, so its content could not be checked.', severity: 'warn' },
+      ],
+    };
   } catch (e) {
     return { verified: false, issues: [{ kind: 'verify-error', message: `verify tab 例外: ${e instanceof Error ? e.message : String(e)}`, severity: 'warn' }] };
   } finally {
@@ -243,4 +254,10 @@ async function verifyViaDomTab(
       try { await browser.tabs.remove(verifyTab.id); } catch { /* ignore */ }
     }
   }
+}
+
+/** Hard issues of the first check, unless that page had no post text either. */
+function firstCheckIssues(first: VerifyResult): VerifyResult['issues'] {
+  if (first.issues.some((issue) => issue.kind === 'caption-missing')) return [];
+  return first.issues.filter((issue) => issue.severity === 'error');
 }
