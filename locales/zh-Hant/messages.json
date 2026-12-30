@@ -200,7 +200,7 @@
   "uiLanguageHint": { "message": "覆寫瀏覽器區域設定,僅用於 Tutti 自身的 UI。" },
   "runtimePixivSecurityPrompt": { "message": "Tutti: 請在 $PLATFORM$ 分頁中完成 CAPTCHA。完成後將自動繼續發佈。", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "runtimePixivSecurityResuming": { "message": "安全驗證已完成。正在發佈..." },
-  "runtimePixivSecurityTimeout": { "message": "Pixiv：未在 5 分鐘內完成安全驗證" },
+  "runtimePixivSecurityTimeout": { "message": "Pixiv：未在規定時間內完成安全驗證" },
   "userActionRequiredNotifyTitle": { "message": "Tutti 需要你的操作" },
   "userActionRequiredCaptcha": { "message": "請在 $PLATFORM$ 分頁中完成 CAPTCHA。完成後將自動繼續發佈。", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "請在 $PLATFORM$ 分頁中完成確認。完成後將自動繼續發佈。", "placeholders": { "PLATFORM": { "content": "$1" } } },

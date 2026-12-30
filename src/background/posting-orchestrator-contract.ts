@@ -16,6 +16,10 @@ export interface PostExecutionOptions {
   postWindowId?: number;
   /** Window that should retain OS focus while postWindowId owns the active SNS tab. */
   postWindowFocusReturnId?: number;
+  /** Aborted once the request was reported without waiting for this work. */
+  signal?: AbortSignal;
+  /** Epoch ms at which the platform attempt times out. */
+  deadlineAt?: number;
 }
 
 export interface PostingOrchestratorDependencies {

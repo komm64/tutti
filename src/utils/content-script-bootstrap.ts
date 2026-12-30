@@ -34,6 +34,7 @@ import type {
   PlatformId,
   PostResultMessage,
 } from '../messages';
+import { PREVIOUS_POST_RUNNING_STEP } from '../messages/posting';
 import { initLogLevelFromSettings, log } from './logger';
 import { buildDiagnosis } from './diagnose';
 import { detectAndReportUser } from './user-detect';
@@ -86,6 +87,7 @@ export function bootstrapContentScript<S extends Record<string, string>>(
   opts: BootstrapOptions<S>,
 ): void {
   const { platform, displayName, selectors, detectUser, runPost, extraHandler } = opts;
+  let realPostRunning = false;
 
   browser.runtime.onMessage.addListener((rawMsg, _sender, sendResponse) => {
     const msg = decodeMessage(rawMsg);
@@ -124,8 +126,27 @@ export function bootstrapContentScript<S extends Record<string, string>>(
     // POST_TO_PLATFORM: 当 SNS 宛のものを runPost で処理
     if (msg.type !== 'POST_TO_PLATFORM' || msg.platform !== platform) return;
 
+    // A preview can reuse the tab of a real post that timed out. Starting it
+    // would replace that post's deadline and let the old run click.
+    if (realPostRunning) {
+      sendResponse({
+        type: 'POST_RESULT',
+        platform,
+        success: false,
+        flow: {
+          mode: msg.dryRun ? 'preview' : 'post',
+          submitReached: false,
+          failedStep: PREVIOUS_POST_RUNNING_STEP,
+        },
+        error: t('runtimeSnsPageNoResponse'),
+      } satisfies PostResultMessage);
+      return;
+    }
+    const isRealPost = msg.dryRun !== true;
+    if (isRealPost) realPostRunning = true;
+
     void (async () => {
-      resetPostSubmissionState();
+      resetPostSubmissionState(msg.deadlineAt);
       const hideStatusBanner = showPostingStatusBanner(displayName, msg.dryRun === true);
       try {
         const stop = detectPageAccountStop();
@@ -203,6 +224,7 @@ export function bootstrapContentScript<S extends Record<string, string>>(
           error: message,
         }));
       } finally {
+        if (isRealPost) realPostRunning = false;
         hideStatusBanner();
       }
     })();

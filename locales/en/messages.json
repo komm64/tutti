@@ -128,7 +128,7 @@
   "runtimePixivAdultRadioMissing": { "message": "Pixiv: Adult content (sexual) option not found" },
   "runtimePixivSecurityPrompt": { "message": "Tutti: Please complete the security check in the $PLATFORM$ tab. Posting will resume automatically.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "runtimePixivSecurityResuming": { "message": "Security check complete. Posting..." },
-  "runtimePixivSecurityTimeout": { "message": "Pixiv: security check was not completed within 5 minutes" },
+  "runtimePixivSecurityTimeout": { "message": "Pixiv: security check was not completed in time" },
   "userActionRequiredNotifyTitle": { "message": "Tutti needs your input" },
   "userActionRequiredCaptcha": { "message": "Complete the CAPTCHA in the $PLATFORM$ tab. Posting will resume automatically.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "Complete the confirmation in the $PLATFORM$ tab. Posting will resume automatically.", "placeholders": { "PLATFORM": { "content": "$1" } } },

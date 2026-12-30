@@ -194,7 +194,7 @@
   "uiLanguageHint": { "message": "Ghi đè ngôn ngữ trình duyệt chỉ cho UI của Tutti." },
   "runtimePixivSecurityPrompt": { "message": "Tutti: Hãy hoàn tất CAPTCHA trong thẻ $PLATFORM$. Việc đăng bài sẽ tự động tiếp tục.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "runtimePixivSecurityResuming": { "message": "Đã hoàn tất kiểm tra bảo mật. Đang đăng..." },
-  "runtimePixivSecurityTimeout": { "message": "Pixiv: chưa hoàn tất kiểm tra bảo mật trong vòng 5 phút" },
+  "runtimePixivSecurityTimeout": { "message": "Pixiv: chưa hoàn tất kiểm tra bảo mật kịp thời" },
   "userActionRequiredNotifyTitle": { "message": "Tutti cần bạn thao tác" },
   "userActionRequiredCaptcha": { "message": "Hãy hoàn tất CAPTCHA trong thẻ $PLATFORM$. Việc đăng bài sẽ tự động tiếp tục.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "Hãy hoàn tất bước xác nhận trong thẻ $PLATFORM$. Việc đăng bài sẽ tự động tiếp tục.", "placeholders": { "PLATFORM": { "content": "$1" } } },

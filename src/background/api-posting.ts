@@ -28,6 +28,7 @@ export interface ApiPostingInput {
   cw?: string,
   visibility?: ApiPostingVisibility,
   replyToUrl?: string,
+  signal?: AbortSignal,
 }
 
 export type ApiPostingStrategy = (
@@ -37,6 +38,7 @@ export type ApiPostingStrategy = (
 export interface ApiThreadPostingInput {
   chunks: string[];
   images?: ImageAttachment[];
+  signal?: AbortSignal;
 }
 
 export type ApiThreadPostingStrategy = (
@@ -46,18 +48,19 @@ export type ApiThreadPostingStrategy = (
 export async function tryBlueskyApiPost({
   text,
   images,
+  signal,
 }: ApiPostingInput): Promise<ApiPostResult | 'no-credentials'> {
   const creds = await getApiCredentials();
   if (creds.bluesky) {
     await waitForWebActionPacing('submit');
-    return await postBlueskyApi(creds.bluesky, { text, images });
+    return await postBlueskyApi(creds.bluesky, { text, images, signal });
   }
   const session = await readBlueskySessionFromOpenTab();
   if (session) {
     const hasVideo = !!images?.some((image) => image.type.startsWith('video/'));
     log.info(`bluesky via borrowed web session API start: media=${images?.length ?? 0} video=${hasVideo}`);
     await waitForWebActionPacing('submit');
-    return fallbackOnRejectedSession(await postBlueskySession(session, { text, images }));
+    return fallbackOnRejectedSession(await postBlueskySession(session, { text, images, signal }));
   }
   return 'no-credentials';
 }
@@ -65,11 +68,12 @@ export async function tryBlueskyApiPost({
 export async function tryBlueskyApiThreadPost({
   chunks,
   images,
+  signal,
 }: ApiThreadPostingInput): Promise<ApiPostResult | 'no-credentials'> {
   const creds = await getApiCredentials();
   if (creds.bluesky) {
     await waitForWebActionPacing('submit');
-    return await postBlueskyThreadApi(creds.bluesky, { chunks, images });
+    return await postBlueskyThreadApi(creds.bluesky, { chunks, images, signal });
   }
   const session = await readBlueskySessionFromOpenTab();
   if (session) {
@@ -79,7 +83,7 @@ export async function tryBlueskyApiThreadPost({
       `chunks=${chunks.length} media=${images?.length ?? 0} video=${hasVideo}`,
     );
     await waitForWebActionPacing('submit');
-    return fallbackOnRejectedSession(await postBlueskyThreadSession(session, { chunks, images }));
+    return fallbackOnRejectedSession(await postBlueskyThreadSession(session, { chunks, images, signal }));
   }
   return 'no-credentials';
 }
@@ -90,6 +94,7 @@ export async function tryMastodonApiPost({
   cw,
   visibility,
   replyToUrl,
+  signal,
 }: ApiPostingInput): Promise<ApiPostResult | 'no-credentials'> {
   const creds = await getApiCredentials();
   if (creds.mastodon) {
@@ -99,6 +104,7 @@ export async function tryMastodonApiPost({
       images,
       cw,
       visibility,
+      signal,
       replyToId: replyToUrl ? parseMastodonStatusIdFromUrl(replyToUrl) : undefined,
     });
   }
@@ -111,6 +117,7 @@ export async function tryMisskeyApiPost({
   cw,
   visibility,
   replyToUrl,
+  signal,
 }: ApiPostingInput): Promise<ApiPostResult | 'no-credentials'> {
   const creds = await getApiCredentials();
   if (creds.misskey) {
@@ -120,6 +127,7 @@ export async function tryMisskeyApiPost({
       images,
       cw,
       visibility,
+      signal,
       replyToId: replyToUrl ? parseMisskeyNoteIdFromUrl(replyToUrl) : undefined,
     });
   }

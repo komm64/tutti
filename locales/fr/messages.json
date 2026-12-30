@@ -194,7 +194,7 @@
   "uiLanguageHint": { "message": "Surcharge la langue du navigateur uniquement pour l'interface de Tutti. Affecte le popup, le panneau latéral et la page d'options ; n'affecte pas les réseaux sociaux." },
   "runtimePixivSecurityPrompt": { "message": "Tutti: Termine le CAPTCHA dans l'onglet $PLATFORM$. La publication reprendra automatiquement.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "runtimePixivSecurityResuming": { "message": "Vérification de sécurité terminée. Publication..." },
-  "runtimePixivSecurityTimeout": { "message": "Pixiv : la vérification de sécurité n'a pas été terminée dans les 5 minutes" },
+  "runtimePixivSecurityTimeout": { "message": "Pixiv : la vérification de sécurité n'a pas été terminée à temps" },
   "userActionRequiredNotifyTitle": { "message": "Tutti a besoin de ton intervention" },
   "userActionRequiredCaptcha": { "message": "Termine le CAPTCHA dans l'onglet $PLATFORM$. La publication reprendra automatiquement.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "Termine la confirmation dans l'onglet $PLATFORM$. La publication reprendra automatiquement.", "placeholders": { "PLATFORM": { "content": "$1" } } },

@@ -194,7 +194,7 @@
   "uiLanguageHint": { "message": "يتجاوز لغة المتصفح لواجهة Tutti فقط." },
   "runtimePixivSecurityPrompt": { "message": "Tutti: أكمل اختبار CAPTCHA في علامة تبويب $PLATFORM$. سيُستأنف النشر تلقائيًا.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "runtimePixivSecurityResuming": { "message": "اكتمل فحص الأمان. جارٍ النشر..." },
-  "runtimePixivSecurityTimeout": { "message": "Pixiv: لم يكتمل فحص الأمان خلال 5 دقائق" },
+  "runtimePixivSecurityTimeout": { "message": "Pixiv: لم يكتمل فحص الأمان في الوقت المحدد" },
   "userActionRequiredNotifyTitle": { "message": "Tutti يحتاج إلى تدخلك" },
   "userActionRequiredCaptcha": { "message": "أكمل اختبار CAPTCHA في علامة تبويب $PLATFORM$. سيُستأنف النشر تلقائيًا.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "أكمل خطوة التأكيد في علامة تبويب $PLATFORM$. سيُستأنف النشر تلقائيًا.", "placeholders": { "PLATFORM": { "content": "$1" } } },

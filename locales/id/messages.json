@@ -194,7 +194,7 @@
   "uiLanguageHint": { "message": "Mengganti lokal peramban hanya untuk UI Tutti." },
   "runtimePixivSecurityPrompt": { "message": "Tutti: Selesaikan CAPTCHA di tab $PLATFORM$. Posting akan dilanjutkan secara otomatis.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "runtimePixivSecurityResuming": { "message": "Pemeriksaan keamanan selesai. Memposting..." },
-  "runtimePixivSecurityTimeout": { "message": "Pixiv: pemeriksaan keamanan tidak selesai dalam 5 menit" },
+  "runtimePixivSecurityTimeout": { "message": "Pixiv: pemeriksaan keamanan tidak selesai tepat waktu" },
   "userActionRequiredNotifyTitle": { "message": "Tutti memerlukan tindakan Anda" },
   "userActionRequiredCaptcha": { "message": "Selesaikan CAPTCHA di tab $PLATFORM$. Posting akan dilanjutkan secara otomatis.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "Selesaikan konfirmasi di tab $PLATFORM$. Posting akan dilanjutkan secara otomatis.", "placeholders": { "PLATFORM": { "content": "$1" } } },

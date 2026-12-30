@@ -260,7 +260,7 @@
   "uiLanguageHint": { "message": "覆盖浏览器区域设置,仅用于 Tutti 自身的 UI。仅影响弹窗、侧边栏和选项页面; 不影响各 SNS 本身。" },
   "runtimePixivSecurityPrompt": { "message": "Tutti: 请在 $PLATFORM$ 标签页中完成 CAPTCHA。完成后将自动继续发布。", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "runtimePixivSecurityResuming": { "message": "安全验证已完成。正在发布..." },
-  "runtimePixivSecurityTimeout": { "message": "Pixiv：未在 5 分钟内完成安全验证" },
+  "runtimePixivSecurityTimeout": { "message": "Pixiv：未在规定时间内完成安全验证" },
   "userActionRequiredNotifyTitle": { "message": "Tutti 需要你的操作" },
   "userActionRequiredCaptcha": { "message": "请在 $PLATFORM$ 标签页中完成 CAPTCHA。完成后将自动继续发布。", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "请在 $PLATFORM$ 标签页中完成确认。完成后将自动继续发布。", "placeholders": { "PLATFORM": { "content": "$1" } } },

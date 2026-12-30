@@ -194,7 +194,7 @@
   "uiLanguageHint": { "message": "Переопределяет локаль браузера только для интерфейса Tutti." },
   "runtimePixivSecurityPrompt": { "message": "Tutti: Завершите CAPTCHA на вкладке $PLATFORM$. Публикация продолжится автоматически.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "runtimePixivSecurityResuming": { "message": "Проверка безопасности завершена. Публикация..." },
-  "runtimePixivSecurityTimeout": { "message": "Pixiv: проверка безопасности не была завершена в течение 5 минут" },
+  "runtimePixivSecurityTimeout": { "message": "Pixiv: проверка безопасности не была завершена вовремя" },
   "userActionRequiredNotifyTitle": { "message": "Tutti требуется ваше действие" },
   "userActionRequiredCaptcha": { "message": "Завершите CAPTCHA на вкладке $PLATFORM$. Публикация продолжится автоматически.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "Завершите подтверждение на вкладке $PLATFORM$. Публикация продолжится автоматически.", "placeholders": { "PLATFORM": { "content": "$1" } } },

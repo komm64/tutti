@@ -194,7 +194,7 @@
   "uiLanguageHint": { "message": "Sobrescribe la configuración regional del navegador solo para la UI de Tutti. Afecta solo al popup, panel lateral y página de ajustes; no afecta a las redes sociales." },
   "runtimePixivSecurityPrompt": { "message": "Tutti: Completa el CAPTCHA en la pestaña de $PLATFORM$. La publicación se reanudará automáticamente.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "runtimePixivSecurityResuming": { "message": "Comprobación de seguridad completada. Publicando..." },
-  "runtimePixivSecurityTimeout": { "message": "Pixiv: la comprobación de seguridad no se completó en 5 minutos" },
+  "runtimePixivSecurityTimeout": { "message": "Pixiv: la comprobación de seguridad no se completó a tiempo" },
   "userActionRequiredNotifyTitle": { "message": "Tutti necesita tu intervención" },
   "userActionRequiredCaptcha": { "message": "Completa el CAPTCHA en la pestaña de $PLATFORM$. La publicación se reanudará automáticamente.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "Completa la confirmación en la pestaña de $PLATFORM$. La publicación se reanudará automáticamente.", "placeholders": { "PLATFORM": { "content": "$1" } } },

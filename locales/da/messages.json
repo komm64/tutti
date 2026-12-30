@@ -194,7 +194,7 @@
   "uiLanguageHint": { "message": "Tilsidesætter browserens sprog kun for Tuttis egen UI." },
   "runtimePixivSecurityPrompt": { "message": "Tutti: Fuldfør CAPTCHA i fanen $PLATFORM$. Udgivelsen fortsætter automatisk.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "runtimePixivSecurityResuming": { "message": "Sikkerhedskontrol fuldført. Udgiver..." },
-  "runtimePixivSecurityTimeout": { "message": "Pixiv: sikkerhedskontrollen blev ikke fuldført inden for 5 minutter" },
+  "runtimePixivSecurityTimeout": { "message": "Pixiv: sikkerhedskontrollen blev ikke fuldført i tide" },
   "userActionRequiredNotifyTitle": { "message": "Tutti kræver din handling" },
   "userActionRequiredCaptcha": { "message": "Fuldfør CAPTCHA i fanen $PLATFORM$. Udgivelsen fortsætter automatisk.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "Fuldfør bekræftelsen i fanen $PLATFORM$. Udgivelsen fortsætter automatisk.", "placeholders": { "PLATFORM": { "content": "$1" } } },

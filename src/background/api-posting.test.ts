@@ -6,6 +6,7 @@ import {
   postViaSession as postBlueskySessionApi,
 } from '../api/bluesky';
 import { postViaApi as postMastodonApi } from '../api/mastodon';
+import { postViaApi as postMisskeyApi } from '../api/misskey';
 import { getLastSeenUsers } from '../storage/platform-users';
 import { getApiCredentials } from '../utils/api-credentials';
 import { waitForWebActionPacing } from '../utils/web-action-pacing';
@@ -92,6 +93,45 @@ describe('tryApiPath', () => {
       'mastodon',
       'misskey',
     ])).toEqual(['bluesky']);
+  });
+
+  it('hands the cancel signal to every API client', async () => {
+    const { signal } = new AbortController();
+    const creds = { instance: 'https://social.example', accessToken: 'token' };
+    getCreds.mockResolvedValue({
+      bluesky: { identifier: 'alice.test', appPassword: 'xxxx-xxxx-xxxx-xxxx' },
+      mastodon: creds,
+      misskey: creds,
+    });
+    for (const platform of ['bluesky', 'mastodon', 'misskey'] as const) {
+      await tryApiPath(platform, 'hello', undefined, undefined, undefined, undefined, signal);
+    }
+    await tryApiThreadPath('bluesky', ['one', 'two'], undefined, signal);
+
+    getCreds.mockResolvedValue({});
+    vi.stubGlobal('browser', { tabs: {
+      query: async () => [{ id: 42, url: 'https://bsky.app/' }],
+      sendMessage: async () => ({
+        type: 'BLUESKY_SESSION_RESULT',
+        accessJwt: VALID_JWT,
+        did: 'did:plc:alice',
+        handle: 'alice.test',
+      }),
+    } });
+    await tryApiPath('bluesky', 'hello', undefined, undefined, undefined, undefined, signal);
+    await tryApiThreadPath('bluesky', ['one', 'two'], undefined, signal);
+
+    for (const client of [
+      postBluesky,
+      postMastodon,
+      vi.mocked(postMisskeyApi),
+      postBlueskyThread,
+      postBlueskySession,
+      postBlueskyThreadSession,
+    ]) {
+      expect(client).toHaveBeenCalledOnce();
+      expect(client.mock.calls[0]?.[1].signal).toBe(signal);
+    }
   });
 
   it('uses the Bluesky API path for video attachments', async () => {

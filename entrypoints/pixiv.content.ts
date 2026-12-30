@@ -21,6 +21,7 @@ import { waitForPostUrl } from '../src/utils/url-capture';
 import { resolveSelectors } from '../src/utils/selector-overrides';
 import { bootstrapContentScript } from '../src/utils/content-script-bootstrap';
 import { t } from '../src/utils/i18n';
+import { waitForUserAction } from '../src/utils/user-action-wait';
 import { clickElementWithPacing } from '../src/utils/web-action-pacing';
 
 // tutti-issues#114: 日本語 UI の投稿ボタンは「投稿する」(以前は「投稿」)。
@@ -241,7 +242,7 @@ async function runPost(
       // disabled のまま放置する (dummy 垢 / 新規 session で発生)。 完全な
       // 自動突破は困難 (reCAPTCHA や類似) なので、 「Tutti が代わりに完了する」
       // のではなく「user に banner で完了を促し、 enable 化したら投稿続行」 の
-      // semi-auto fallback に倒す。 5 分以内に完了されなければ timeout エラー。
+      // semi-auto fallback に倒す。 5 分以内かつ投稿期限内に完了されなければ timeout エラー。
       name: 'await-security-check-if-needed',
       action: async () => {
         if (dryRun) return; // dry-run では post button click しないので security check も不要
@@ -280,11 +281,7 @@ async function runPost(
           reason: 'captcha',
         }).catch(() => { /* background unavailable: in-page banner remains */ });
 
-        const resolved = await waitForCondition<boolean>(() => {
-          if (!isPostDisabled()) return true;
-          return null;
-        }, { timeoutMs: 5 * 60 * 1000, intervalMs: 1000 });
-        if (resolved) {
+        if (await waitForUserAction(() => !isPostDisabled(), 5 * 60 * 1000)) {
           banner.textContent = t('runtimePixivSecurityResuming');
           setTimeout(() => banner.remove(), 2000);
           return;

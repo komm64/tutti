@@ -46,15 +46,21 @@ export function resolvePlatformPostTimeoutMs(
 export async function sendPostMessageWhenReady(
   tabId: number,
   message: PostToPlatformMessage,
+  signal?: AbortSignal,
 ): Promise<PostResultMessage | undefined> {
+  const timeoutMs = resolvePostMessageResponseTimeoutMs(message);
   let deadline = Date.now() + 5000;
   let reloaded = false;
   let injectedFederatedScript = false;
   while (true) {
+    signal?.throwIfAborted();
     try {
       const response = await withTimeout(
-        browser.tabs.sendMessage(tabId, message) as Promise<PostResultMessage | undefined>,
-        resolvePostMessageResponseTimeoutMs(message),
+        browser.tabs.sendMessage(tabId, {
+          ...message,
+          deadlineAt: Math.min(message.deadlineAt ?? Infinity, Date.now() + timeoutMs),
+        } satisfies PostToPlatformMessage) as Promise<PostResultMessage | undefined>,
+        timeoutMs,
         `${message.platform} content script response`,
       );
       return response;

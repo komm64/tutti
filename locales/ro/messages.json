@@ -194,7 +194,7 @@
   "uiLanguageHint": { "message": "Suprascrie limba browserului doar pentru UI-ul Tutti." },
   "runtimePixivSecurityPrompt": { "message": "Tutti: Finalizează CAPTCHA în fila $PLATFORM$. Publicarea va continua automat.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "runtimePixivSecurityResuming": { "message": "Verificare de securitate finalizată. Se publică..." },
-  "runtimePixivSecurityTimeout": { "message": "Pixiv: verificarea de securitate nu a fost finalizată în 5 minute" },
+  "runtimePixivSecurityTimeout": { "message": "Pixiv: verificarea de securitate nu a fost finalizată la timp" },
   "userActionRequiredNotifyTitle": { "message": "Tutti necesită acțiunea ta" },
   "userActionRequiredCaptcha": { "message": "Finalizează CAPTCHA în fila $PLATFORM$. Publicarea va continua automat.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "Finalizează confirmarea în fila $PLATFORM$. Publicarea va continua automat.", "placeholders": { "PLATFORM": { "content": "$1" } } },

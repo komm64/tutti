@@ -8,7 +8,8 @@
  *   2. Options API credential editor rendering
  *   3. X popup UI preview submission
  *   4. Mastodon executePostFlow preview
- *   5. Instagram executeMultiStepFlow wizard preview
+ *   5. Mastodon Post button that becomes ready before / after the post deadline
+ *   6. Instagram executeMultiStepFlow wizard preview
  *
  * It does not log in to or post to any real SNS. On failure, artifacts are
  * written under .tmp/e2e-smoke-*.
@@ -81,6 +82,7 @@ try {
   await runOptionsCredentialEditorSmoke(context, extensionId);
   await runPopupPreviewSmoke(context, extensionId);
   await runMastodonSimplePreviewSmoke(context, popupPage);
+  await runMastodonDeadlineSmoke(context, popupPage);
   await runInstagramWizardPreviewSmoke(context, popupPage);
 
   console.log('[mock-smoke] PASS');
@@ -292,6 +294,44 @@ async function runMastodonSimplePreviewSmoke(ctx, extensionPage) {
   assert(state?.text === text, `Mastodon text was not injected: ${JSON.stringify(state)}`);
   assert(state?.submitClicks === 0, `Mastodon preview clicked submit: ${JSON.stringify(state)}`);
   await assertSeedHistoryUnchanged(extensionPage, 'Mastodon preview');
+}
+
+/** The mock Post button wakes up after 3 s; only a run whose deadline is later may click it. */
+async function runMastodonDeadlineSmoke(ctx, extensionPage) {
+  console.log('[mock-smoke] Mastodon post deadline smoke');
+  const start = async (label, budgetMs) => {
+    const text = `tutti mock deadline ${label} ${Date.now()}`;
+    const page = await ensureMockMastodonComposePage(ctx, text);
+    await page.evaluate(() => {
+      const button = document.querySelector('button[type="submit"]');
+      button.disabled = true;
+      setTimeout(() => { button.disabled = false; }, 3_000);
+    });
+    await extensionPage.evaluate(async ({ url, text, budgetMs }) => {
+      const tab = (await chrome.tabs.query({})).find((candidate) => candidate.url === url);
+      void chrome.tabs.sendMessage(tab.id, {
+        type: 'POST_TO_PLATFORM',
+        platform: 'mastodon',
+        text,
+        dryRun: false,
+        deadlineAt: Date.now() + budgetMs,
+      }).catch(() => {});
+    }, { url: page.url(), text, budgetMs });
+    return { page, text };
+  };
+  const late = await start('late', 2_000);
+  const inTime = await start('in-time', 60_000);
+  // The late run started first, so it had its chance once the other one clicked.
+  await inTime.page.waitForFunction(() => window.__tuttiMockMastodonState.submitClicks > 0, null, { timeout: 20_000 });
+  await sleep(3_000);
+  for (const [run, clicks] of [[late, 0], [inTime, 1]]) {
+    const state = await run.page.evaluate(() => window.__tuttiMockMastodonState);
+    assert(
+      state.text === run.text && state.submitClicks === clicks,
+      `expected ${clicks} Post click(s) for "${run.text}": ${JSON.stringify(state)}`,
+    );
+    await run.page.close();
+  }
 }
 
 async function ensureMockMastodonComposePage(ctx, text) {

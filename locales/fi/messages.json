@@ -194,7 +194,7 @@
   "uiLanguageHint": { "message": "Ohittaa selaimen kielen vain Tutin omassa UI:ssa." },
   "runtimePixivSecurityPrompt": { "message": "Tutti: Suorita CAPTCHA välilehdellä $PLATFORM$. Julkaiseminen jatkuu automaattisesti.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "runtimePixivSecurityResuming": { "message": "Suojaustarkistus valmis. Julkaistaan..." },
-  "runtimePixivSecurityTimeout": { "message": "Pixiv: suojaustarkistusta ei suoritettu 5 minuutissa" },
+  "runtimePixivSecurityTimeout": { "message": "Pixiv: suojaustarkistusta ei suoritettu ajoissa" },
   "userActionRequiredNotifyTitle": { "message": "Tutti tarvitsee toimiasi" },
   "userActionRequiredCaptcha": { "message": "Suorita CAPTCHA välilehdellä $PLATFORM$. Julkaiseminen jatkuu automaattisesti.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "Suorita vahvistus välilehdellä $PLATFORM$. Julkaiseminen jatkuu automaattisesti.", "placeholders": { "PLATFORM": { "content": "$1" } } },

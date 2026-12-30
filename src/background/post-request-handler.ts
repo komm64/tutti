@@ -228,6 +228,8 @@ export function createPostRequestHandler(options: PostRequestHandlerOptions) {
                 adjustedImages,
                 chunkCount,
               );
+              const deadlineAt = platformStartedAt + platformTimeoutMs;
+              const cancellation = new AbortController();
               let rawResult: PostResultMessage;
               try {
                 rawResult = await withTimeout((async () => {
@@ -250,6 +252,8 @@ export function createPostRequestHandler(options: PostRequestHandlerOptions) {
                       transportPolicy: execution.transportPolicy,
                       postWindowId,
                       postWindowFocusReturnId,
+                      signal: cancellation.signal,
+                      deadlineAt,
                     },
                   ).then(
                     (value) => ({ kind: 'result' as const, value }),
@@ -304,6 +308,10 @@ export function createPostRequestHandler(options: PostRequestHandlerOptions) {
                   },
                   error: timedOut && ambiguous ? t('failureGuidancePostUncertain', platform) : message,
                 };
+              } finally {
+                // A timeout or a closed window reports the result while the
+                // work still runs; it must not submit after that.
+                cancellation.abort(new Error(t('runtimeSnsPageNoResponse')));
               }
               let result = annotateImplementation(
                 normalizePostEvidence(rawResult),

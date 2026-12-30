@@ -19,6 +19,8 @@ export interface ApiPostInput {
   visibility?: 'public' | 'unlisted' | 'private' | 'direct';
   /** Reply target status id for API clients that support threaded posting. */
   replyToId?: string;
+  /** Checked right before the request that creates the post, never during it. */
+  signal?: AbortSignal;
 }
 
 export interface ApiPostResult {
