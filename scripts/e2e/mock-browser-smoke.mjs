@@ -9,8 +9,8 @@
  *   3. X popup UI preview submission
  *   4. Mastodon executePostFlow preview
  *   5. Mastodon Post button that becomes ready before / after the post deadline
- *   6. Mastodon real-post flow on a page that is replaced while loading
- *   7. Instagram executeMultiStepFlow wizard preview
+ *   6. Instagram executeMultiStepFlow wizard preview
+ *   7. Mastodon real-post flow on a page that is replaced while loading
  *
  * It does not log in to or post to any real SNS. On failure, artifacts are
  * written under .tmp/e2e-smoke-*.
@@ -86,8 +86,9 @@ try {
   await runPopupPreviewSmoke(context, extensionId);
   await runMastodonSimplePreviewSmoke(context, popupPage);
   await runMastodonDeadlineSmoke(context, popupPage);
-  await runMastodonSinglePostSmoke(context, popupPage);
   await runInstagramWizardPreviewSmoke(context, popupPage);
+  // Last: a real-post run adds a history entry, which the previews must not.
+  await runMastodonSinglePostSmoke(context, popupPage);
 
   console.log('[mock-smoke] PASS');
 } catch (error) {
