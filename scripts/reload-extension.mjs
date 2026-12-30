@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // Reload Tutti extension AND reload all SNS tabs (content scripts on existing
 // tabs are NOT auto-replaced when extension reloads — only fresh navigations
 // pick up the new code). Without this, you'd test against stale content script.

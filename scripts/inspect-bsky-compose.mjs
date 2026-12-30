@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // Open Bluesky compose via intent URL, wait for modal, inspect DOM for post button + file input.
 import puppeteer from 'puppeteer-core';
 const browser = await puppeteer.connect({ browserURL: 'http://localhost:9222' });

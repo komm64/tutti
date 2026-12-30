@@ -30,6 +30,8 @@ import {
   getXThreadAddPostTarget,
   getXThreadTextarea,
   getXThreadTextareas as getExactXThreadTextareas,
+  hasExactXDraftText,
+  hasXDraftAttachment,
   hasXMediaAttachment,
   readXEditableText,
 } from '../src/adapters/x-compose-dom';
@@ -37,7 +39,12 @@ import { t } from '../src/utils/i18n';
 import { markPostSubmissionStarted } from '../src/utils/post-submission-state';
 import { waitForWebActionPacing } from '../src/utils/web-action-pacing';
 import { resolveXOwnHandle } from '../src/adapters/x-user';
+import { createXRejectionMonitor } from '../src/adapters/x-post-rejection';
 
+// Text and image posts share a two-minute budget with the background URL lookup
+// that follows a miss here, so the wait must leave room for it (tutti-issues#147).
+const X_POST_URL_TIMEOUT_MS = 30000;
+const X_VIDEO_POST_URL_TIMEOUT_MS = 60000;
 const X_THREAD_TEXTAREA_TIMEOUT_MS = 15000;
 const X_THREAD_COMPOSE_READY_TIMEOUT_MS = 30000;
 const X_THREAD_POST_BUTTON_TIMEOUT_MS = 10000;
@@ -134,6 +141,8 @@ async function runPost(
     }
   }
 
+  const findRejection = createXRejectionMonitor(isXDraftOpen);
+
   // v0.4.94: textChunks > 1 のとき X の inline thread compose UI ("+" Add post
   // button) を使って 1 つの compose に全 chunks を並べる。
   // preview mode は post button を click せずに highlight、 user が確認後に押す。
@@ -162,11 +171,36 @@ async function runPost(
     if (!cleanHandle) {
       throw new Error(t('runtimeXOwnHandleMissing'));
     }
-    const captured = await captureNewXPostUrl(cleanHandle, beforeIds, 60000, submittedAt);
-    if (!captured) {
+    const hasVideo = images?.some((image) => image.type.startsWith('video/')) === true;
+    const outcome = await captureNewXPostUrl(
+      cleanHandle,
+      beforeIds,
+      hasVideo ? X_VIDEO_POST_URL_TIMEOUT_MS : X_POST_URL_TIMEOUT_MS,
+      submittedAt,
+      findRejection,
+    );
+    if (outcome?.rejection) {
+      // Not marked `uncertain`: that would start a profile lookup by text, and X
+      // refuses a duplicate because the same text is already there.
+      return {
+        type: 'POST_RESULT',
+        platform: 'x',
+        success: false,
+        userAction: 'check-post-before-retry',
+        flow: {
+          mode: 'post',
+          submitReached: true,
+          submissionStartedAt: submittedAt,
+          lastCompletedStep: 'click-submit',
+          failedStep: 'confirm-post',
+        },
+        error: `X: ${outcome.rejection}`,
+      };
+    }
+    if (!outcome?.url) {
       throw new Error(t('runtimeXPostUrlTimeout'));
     }
-    url = captured;
+    url = outcome.url;
   }
 
   return {
@@ -250,6 +284,7 @@ async function executeXSinglePost(
       );
     }
 
+    const sawAttachment = hasMedia && hasXDraftAttachment(composeRoot, isVisible);
     const currentTextarea = getXThreadTextarea(composeRoot, 0, isVisible);
     if (
       text &&
@@ -306,10 +341,27 @@ async function executeXSinglePost(
     if (!livePostBtn) {
       throw new Error(t('runtimePostButtonDisabled'));
     }
+    // A late character or a cleared editor can change the draft after the
+    // insertion check, so look once more right before the click. X may be
+    // replacing the editor or preview at this moment, so allow it 2 seconds.
+    const checkedRoot = composeRoot;
+    const textIsExact = () => !text || hasExactXDraftText(checkedRoot, text, isVisible);
+    const draftIsIntact = await waitForCondition(
+      () => textIsExact() && (!sawAttachment || hasXDraftAttachment(checkedRoot, isVisible)),
+      { timeoutMs: 2_000, intervalMs: 100 },
+    );
+    if (!draftIsIntact) {
+      if (!textIsExact()) throw new Error(t('runtimeTextInjectFailed'));
+      throw new Error(t(hasVideo ? 'runtimeXVideoAttachmentLost' : 'runtimeImageAttachFailed'));
+    }
 
     const submittedAt = Date.now();
     markPostSubmissionStarted(submittedAt);
-    await clickElementMarkedInMainWorld(livePostBtn, 'tutti-x-post', false);
+    await clickElementMarkedInMainWorld(
+      findXSinglePostButton(composeRoot) ?? livePostBtn,
+      'tutti-x-post',
+      false,
+    );
     return submittedAt;
   } finally {
     unmarkXComposeRoot(composeRoot, rootMarker);
@@ -631,7 +683,19 @@ async function injectTextWithRetry(
 ): Promise<void> {
   const expectedPrefix = expectedSnippet.slice(0, 20).trim();
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    await injectTextIntoElement(text, selector);
+    try {
+      await injectTextIntoElement(text, selector);
+    } catch (e) {
+      // The next attempt resumes from a correct prefix or clears wrong text
+      // first, as for thread chunks (tutti-issues#153).
+      if (attempt >= maxAttempts) throw e;
+      log.warn(
+        `X: text inject attempt ${attempt}/${maxAttempts} failed ` +
+        `(${e instanceof Error ? e.message : String(e)}), retrying`,
+      );
+      await sleep(250 + attempt * 150);
+      continue;
+    }
     await waitForStableEditableText(selector, expectedSnippet, {
       timeoutMs: 500 + attempt * 200,
       quietMs: 125,
@@ -1257,24 +1321,32 @@ function findXPostAllButton(sel: typeof X_SELECTORS, scope: ParentNode = documen
   return null;
 }
 
+function isXDraftOpen(): boolean {
+  return getXThreadTextareas().some((textarea) => readXEditableText(textarea).trim() !== '') ||
+    Array.from(document.querySelectorAll<HTMLElement>('[data-testid="attachments"]')).some(isVisible);
+}
+
 async function captureNewXPostUrl(
   handle: string,
   before: Set<string>,
   timeoutMs: number,
-  minCapturedAt?: number,
-): Promise<string | null> {
+  minCapturedAt: number | undefined,
+  findRejection: () => string | null,
+): Promise<{ url?: string; rejection?: string } | null> {
   const deadline = Date.now() + timeoutMs;
   const re = new RegExp(`/${handle}/status/(\\d+)`);
   while (Date.now() < deadline) {
     const captured = await getLatestXPostUrlInMainWorld(handle, minCapturedAt);
-    if (captured) return captured;
+    if (captured) return { url: captured };
     const links = Array.from(document.querySelectorAll<HTMLAnchorElement>(`a[href*="/${handle}/status/"]`));
     for (const link of links) {
       const m = link.getAttribute('href')?.match(re);
       if (m && m[1] && !before.has(m[1]) && isXStatusLinkAfter(link, minCapturedAt)) {
-        return `https://x.com/${handle}/status/${m[1]}`;
+        return { url: `https://x.com/${handle}/status/${m[1]}` };
       }
     }
+    const rejection = findRejection();
+    if (rejection) return { rejection };
     await sleep(500);
   }
   return null;

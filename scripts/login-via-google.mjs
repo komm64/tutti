@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // Click "Continue with Google" on Tumblr login. Chrome should be signed into Google
 // in this test profile, so this might just work.
 import puppeteer from 'puppeteer-core';

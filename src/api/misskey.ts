@@ -77,6 +77,7 @@ export async function postViaApi(
     if (input.cw) body['cw'] = input.cw;
     if (input.replyToId) body['replyId'] = input.replyToId;
 
+    input.signal?.throwIfAborted();
     noteRequestInFlight = true;
     const res = await fetch(`${creds.instance}/api/notes/create`, {
       method: 'POST',

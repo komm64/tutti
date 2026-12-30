@@ -228,20 +228,22 @@ export async function tryApiPath(
   cw?: string,
   visibility?: ApiPostingVisibility,
   replyToUrl?: string,
+  signal?: AbortSignal,
 ): Promise<ApiPostResult | 'no-credentials'> {
   const strategy = getBackgroundPlatformStrategy(platform).apiPost;
   if (!strategy) return 'no-credentials';
-  return await strategy({ text, images, cw, visibility, replyToUrl });
+  return await strategy({ text, images, cw, visibility, replyToUrl, signal });
 }
 
 export async function tryApiThreadPath(
   platform: PlatformId,
   chunks: string[],
   images?: ImageAttachment[],
+  signal?: AbortSignal,
 ): Promise<ApiPostResult | 'no-credentials'> {
   const strategy = getBackgroundPlatformStrategy(platform).apiThreadPost;
   if (!strategy) return 'no-credentials';
-  return await strategy({ chunks, images });
+  return await strategy({ chunks, images, signal });
 }
 
 export async function resolveCredentialBackedApiPlatforms(

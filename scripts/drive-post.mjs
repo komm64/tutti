@@ -2,6 +2,9 @@
 import puppeteer from 'puppeteer-core';
 import { writeFileSync } from 'fs';
 import path from 'path';
+import { guardRealPostRequest } from './e2e/real-post-guard.mjs';
+
+await guardRealPostRequest(['bluesky'], 'drive-post');
 
 const EXT_ID = 'dophemlpjldcejjdjefpjbgngodopkfe';
 

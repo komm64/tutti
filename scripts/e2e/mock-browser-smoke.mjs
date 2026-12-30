@@ -2,19 +2,26 @@
  * Local, deterministic browser smoke for Tutti's most fragile posting boundary.
  *
  * This launches a fresh Chromium profile with the built MV3 extension loaded,
- * serves mock compose pages via Playwright routing, then exercises:
- *   1. X popup/background/content preview via chrome.runtime.sendMessage
+ * sends every connection of that browser to a local mock server (Playwright
+ * routing misses tabs that the extension opens), then exercises:
+ *   1. X popup/background/content thread preview via chrome.runtime.sendMessage,
+ *      and a single post whose hashtag character lands twice on the first try
  *   2. Options API credential editor rendering
  *   3. X popup UI preview submission
  *   4. Mastodon executePostFlow preview
- *   5. Instagram executeMultiStepFlow wizard preview
+ *   5. Mastodon Post button that becomes ready before / after the post deadline
+ *   6. Instagram executeMultiStepFlow wizard preview
+ *   7. Mastodon real-post flow on a page that is replaced while loading
+ *   8. Mastodon image-only post when the first page never shows its composer
  *
  * It does not log in to or post to any real SNS. On failure, artifacts are
  * written under .tmp/e2e-smoke-*.
  */
 
 import { chromium } from 'playwright';
+import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { createServer } from 'node:https';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -30,6 +37,32 @@ const mockMastodonHtml = await readFile(resolve(fixtureRoot, 'mock-mastodon-comp
 const mockInstagramHtml = await readFile(resolve(fixtureRoot, 'mock-instagram-wizard.html'), 'utf8');
 const fixtureImageData =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+
+const MASTODON_IMAGE_COMPOSER = `<!doctype html><title>Mock Mastodon Compose</title>
+  <form class="compose-form">
+    <textarea class="autosuggest-textarea__textarea"></textarea>
+    <input type="file" multiple><div id="previews"></div>
+    <button class="button" type="submit" disabled>Publish</button>
+  </form>
+  <script>
+    const form = document.querySelector('form');
+    form.querySelector('input').addEventListener('change', (event) => {
+      const image = document.createElement('img');
+      image.src = URL.createObjectURL(event.target.files[0]);
+      document.querySelector('#previews').append(image);
+      form.querySelector('button').disabled = false;
+    });
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      fetch('/api/v1/statuses', { method: 'POST', body: '{}' });
+    });
+  </script>`;
+const REPLACED_PAGE_TEXT = 'tutti mock replaced page';
+const mockMastodonPosts = [];
+let replacedPageLoads = 0;
+/** Number of image-only composer pages served; null while that case is not running. */
+let emptyComposerLoads = null;
+const OFFLINE_MARKER = 'tutti mock server: no such page';
 
 const selectedPlatforms = {
   x: true,
@@ -56,13 +89,15 @@ const userDataDir = await mkdtemp(join(tmpdir(), 'tutti-mock-smoke-profile-'));
 const artifactDir = await mkdtemp(join(artifactRoot, 'e2e-smoke-'));
 
 let context;
+let mockServer;
 let popupPage;
 const failures = [];
 
 try {
-  context = await launchExtensionContext(userDataDir);
+  mockServer = await startMockServer();
+  context = await launchExtensionContext(userDataDir, mockServer.address().port);
   context.setDefaultTimeout(30_000);
-  await installMockRoutes(context);
+  await assertBrowserIsOffline(context);
 
   const extensionId = await detectExtensionId(context);
   console.log(`[mock-smoke] extension id=${extensionId}`);
@@ -70,11 +105,16 @@ try {
   await resetExtensionStorage(popupPage);
   await ensureMockXComposePage(context);
 
-  await runRuntimePreviewSmoke(popupPage);
+  await runRuntimePreviewSmoke(context, popupPage);
+  await runXDoubledCharacterSmoke(context);
   await runOptionsCredentialEditorSmoke(context, extensionId);
   await runPopupPreviewSmoke(context, extensionId);
   await runMastodonSimplePreviewSmoke(context, popupPage);
+  await runMastodonDeadlineSmoke(context, popupPage);
   await runInstagramWizardPreviewSmoke(context, popupPage);
+  // Last: a real-post run adds a history entry, which the previews must not.
+  await runMastodonSinglePostSmoke(context, popupPage);
+  await runMastodonMissingComposerSmoke(context, popupPage);
 
   console.log('[mock-smoke] PASS');
 } catch (error) {
@@ -86,13 +126,15 @@ try {
   throw error;
 } finally {
   await context?.close().catch(() => {});
+  mockServer?.close();
+  mockServer?.closeAllConnections();
   await rm(userDataDir, { recursive: true, force: true });
   if (failures.length === 0) {
     await rm(artifactDir, { recursive: true, force: true });
   }
 }
 
-async function launchExtensionContext(profileDir) {
+async function launchExtensionContext(profileDir, mockPort) {
   console.log(`[mock-smoke] launching Chromium profile=${profileDir}`);
   return await chromium.launchPersistentContext(profileDir, {
     headless: false,
@@ -100,52 +142,57 @@ async function launchExtensionContext(profileDir) {
     args: [
       `--disable-extensions-except=${extensionDir}`,
       `--load-extension=${extensionDir}`,
+      `--host-resolver-rules=MAP * 127.0.0.1:${mockPort}`,
+      '--ignore-certificate-errors',
       '--no-first-run',
       '--no-default-browser-check',
     ],
   });
 }
 
-async function installMockRoutes(ctx) {
-  await ctx.route('https://x.com/**', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'text/html',
-      body: mockXComposeHtml(),
-    });
+/** Answers for every host. Only the mocked SNS hosts get a page; the rest get 404. */
+async function startMockServer() {
+  const pages = {
+    'x.com': mockXComposeHtml(),
+    'twitter.com': mockXComposeHtml(),
+    'mastodon.social': mockMastodonHtml,
+    'www.instagram.com': mockInstagramHtml,
+    'instagram.com': mockInstagramHtml,
+  };
+  const server = createServer(await createThrowawayCertificate(), (request, response) => {
+    if (request.headers.host === 'mastodon.social' && serveReplacedMastodonPage(request, response)) return;
+    const body = pages[request.headers.host];
+    response.writeHead(body ? 200 : 404, { 'content-type': 'text/html' });
+    response.end(body ?? OFFLINE_MARKER);
   });
-  await ctx.route('https://twitter.com/**', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'text/html',
-      body: mockXComposeHtml(),
-    });
-  });
-  await ctx.route('https://mastodon.social/**', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'text/html',
-      body: mockMastodonHtml,
-    });
-  });
-  await ctx.route('https://www.instagram.com/**', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'text/html',
-      body: mockInstagramHtml,
-    });
-  });
-  await ctx.route('https://instagram.com/**', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'text/html',
-      body: mockInstagramHtml,
-    });
-  });
+  await new Promise((done, fail) => server.once('error', fail).listen(0, '127.0.0.1', done));
+  return server;
+}
+
+async function createThrowawayCertificate() {
+  const dir = await mkdtemp(join(tmpdir(), 'tutti-mock-cert-'));
+  const gitOpenssl = 'C:/Program Files/Git/usr/bin/openssl.exe';
+  try {
+    execFileSync(existsSync(gitOpenssl) ? gitOpenssl : 'openssl', [
+      'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=mock.invalid',
+      '-keyout', join(dir, 'key.pem'), '-out', join(dir, 'cert.pem'),
+    ], { stdio: 'pipe' });
+    return { key: await readFile(join(dir, 'key.pem')), cert: await readFile(join(dir, 'cert.pem')) };
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+/** A .invalid name never resolves, so an answer proves the mapping is active. */
+async function assertBrowserIsOffline(ctx) {
+  const page = await ctx.newPage();
+  await page.goto('https://offline-check.invalid/', { waitUntil: 'domcontentloaded' });
+  assert((await page.content()).includes(OFFLINE_MARKER), 'browser is not limited to the mock server');
+  await page.close();
 }
 
 async function detectExtensionId(ctx) {
-  for (let i = 0; i < 50; i += 1) {
+  for (let i = 0; i < 300; i += 1) {
     for (const worker of ctx.serviceWorkers()) {
       const match = worker.url().match(/^chrome-extension:\/\/([a-z]+)\//);
       if (match?.[1]) return match[1];
@@ -190,7 +237,7 @@ async function resetExtensionStorage(page) {
   }, { selectedPlatforms, seedHistory: seedHistoryEntry() });
 }
 
-async function runRuntimePreviewSmoke(page) {
+async function runRuntimePreviewSmoke(ctx, page) {
   console.log('[mock-smoke] runtime preview smoke');
   const text = twoChunkText('runtime');
   const response = await requestPreview(page, 'x', text);
@@ -198,6 +245,7 @@ async function runRuntimePreviewSmoke(page) {
   assert(result?.success === true, `runtime preview did not succeed: ${JSON.stringify(response)}`);
   assert(result.preview === true, `runtime preview result missing preview=true: ${JSON.stringify(result)}`);
   assert(!result.url, `runtime preview result carried a URL: ${JSON.stringify(result)}`);
+  await assertXThreadDraft(ctx, text, 'runtime preview');
 
   const history = await getPostHistory(page);
   assert(history.length === 1 && history[0]?.id === 'seed-history', `preview changed history: ${JSON.stringify(history)}`);
@@ -208,6 +256,43 @@ async function runRuntimePreviewSmoke(page) {
   assert(bgState.postingState.results[0]?.preview === true, `background retained non-preview result: ${JSON.stringify(bgState)}`);
 
   await page.evaluate(() => chrome.runtime.sendMessage({ type: 'CLEAR_POSTING_STATE' }));
+}
+
+/** tutti-issues#153: one doubled "#" must be repaired, not end the post. */
+async function runXDoubledCharacterSmoke(ctx) {
+  console.log('[mock-smoke] X doubled character smoke');
+  const page = await ctx.newPage();
+  await page.goto('https://x.com/compose/post?doubled', { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => {
+    let doubled = false;
+    document.addEventListener('input', (event) => {
+      if (doubled || event.data !== '#') return;
+      doubled = true;
+      // Chrome refuses an execCommand inside another one, so wait for this one to end.
+      setTimeout(() => document.execCommand('insertText', false, '#'));
+    }, true);
+    const seen = [];
+    new MutationObserver(() => seen.push(window.__tuttiMockXState().chunks.join('')))
+      .observe(document.body, { childList: true, characterData: true, subtree: true });
+    window.__tuttiWasDoubled = () => seen.some((value) => value.includes('##'));
+  });
+  const text = `Try it yourself. #mock ${Date.now()}`;
+  await popupPage.evaluate(async ({ url, text }) => {
+    const tab = (await chrome.tabs.query({})).find((candidate) => candidate.url === url);
+    void chrome.tabs.sendMessage(tab.id, {
+      type: 'POST_TO_PLATFORM', platform: 'x', text, dryRun: false, deadlineAt: Date.now() + 60_000,
+    }).catch(() => {});
+  }, { url: page.url(), text });
+  // The mock never confirms the post, so look at the click instead of the result.
+  await page.waitForFunction(() => window.__tuttiMockXState().submitClicks > 0, null, { timeout: 60_000 })
+    .catch(() => {});
+  await sleep(1_000);
+  const state = await page.evaluate(() => ({ ...window.__tuttiMockXState(), doubled: window.__tuttiWasDoubled() }));
+  assert(
+    state.doubled && state.submitClicks === 1 && state.chunks.join('') === text,
+    `doubled character was not repaired and posted once: ${JSON.stringify(state)}`,
+  );
+  await page.close();
 }
 
 async function runOptionsCredentialEditorSmoke(ctx, extensionId) {
@@ -250,6 +335,7 @@ async function runPopupPreviewSmoke(ctx, extensionId) {
   assert(result?.success === true, `popup preview did not succeed: ${JSON.stringify(doneState)}`);
   assert(result.preview === true, `popup preview result missing preview=true: ${JSON.stringify(result)}`);
   assert(!result.url, `popup preview result carried a URL: ${JSON.stringify(result)}`);
+  await assertXThreadDraft(ctx, text, 'popup preview');
 
   const textareaValue = await page.locator('textarea').inputValue();
   assert(textareaValue === text, 'popup preview cleared the visible draft text');
@@ -279,6 +365,154 @@ async function runMastodonSimplePreviewSmoke(ctx, extensionPage) {
   await assertSeedHistoryUnchanged(extensionPage, 'Mastodon preview');
 }
 
+/** The mock Post button wakes up after 3 s; only a run whose deadline is later may click it. */
+async function runMastodonDeadlineSmoke(ctx, extensionPage) {
+  console.log('[mock-smoke] Mastodon post deadline smoke');
+  const start = async (label, budgetMs) => {
+    const text = `tutti mock deadline ${label} ${Date.now()}`;
+    const page = await ensureMockMastodonComposePage(ctx, text);
+    await page.evaluate(() => {
+      const button = document.querySelector('button[type="submit"]');
+      button.disabled = true;
+      setTimeout(() => { button.disabled = false; }, 3_000);
+    });
+    await extensionPage.evaluate(async ({ url, text, budgetMs }) => {
+      const tab = (await chrome.tabs.query({})).find((candidate) => candidate.url === url);
+      void chrome.tabs.sendMessage(tab.id, {
+        type: 'POST_TO_PLATFORM',
+        platform: 'mastodon',
+        text,
+        dryRun: false,
+        deadlineAt: Date.now() + budgetMs,
+      }).catch(() => {});
+    }, { url: page.url(), text, budgetMs });
+    return { page, text };
+  };
+  const late = await start('late', 2_000);
+  const inTime = await start('in-time', 60_000);
+  // The late run started first, so it had its chance once the other one clicked.
+  await inTime.page.waitForFunction(() => window.__tuttiMockMastodonState.submitClicks > 0, null, { timeout: 20_000 });
+  await sleep(3_000);
+  for (const [run, clicks] of [[late, 0], [inTime, 1]]) {
+    const state = await run.page.evaluate(() => window.__tuttiMockMastodonState);
+    assert(
+      state.text === run.text && state.submitClicks === clicks,
+      `expected ${clicks} Post click(s) for "${run.text}": ${JSON.stringify(state)}`,
+    );
+    await run.page.close();
+  }
+}
+
+/**
+ * The page reloads itself right after loading and the second copy arrives
+ * slowly. The background then finds no receiver and injects the page script,
+ * and the manifest's own copy starts too. One post request must send one post.
+ */
+async function runMastodonSinglePostSmoke(ctx, extensionPage) {
+  console.log('[mock-smoke] Mastodon single post smoke');
+  const injected = [];
+  const onConsole = (message) => {
+    if (message.text().includes('content scripts injected')) injected.push(message.text());
+  };
+  const worker = ctx.serviceWorkers()[0];
+  worker.on('console', onConsole);
+  await extensionPage.evaluate((message) => chrome.runtime.sendMessage(message), {
+    type: 'POST_REQUEST',
+    requestId: crypto.randomUUID(),
+    intent: 'new',
+    text: REPLACED_PAGE_TEXT,
+    platforms: ['mastodon'],
+    autoPost: true,
+  });
+  const giveUpAt = Date.now() + 30_000;
+  while (mockMastodonPosts.length === 0 && Date.now() < giveUpAt) await sleep(200);
+  await sleep(4_000);
+  worker.off('console', onConsole);
+  assert(mockMastodonPosts.length === 1, `expected one Mastodon post, got ${mockMastodonPosts.length}`);
+  assert(
+    injected.length > 0 && replacedPageLoads === 1,
+    `one post, but the double script load was not reproduced: injected=${injected.length} tabs=${replacedPageLoads}`,
+  );
+  const { postingState } = await waitForBackgroundDone(extensionPage);
+  assert(postingState.results?.[0]?.success, `Mastodon post failed: ${JSON.stringify(postingState.results)}`);
+}
+
+/** tutti-issues#154: the first page stays empty, so the image post needs a second page. */
+async function runMastodonMissingComposerSmoke(ctx, extensionPage) {
+  console.log('[mock-smoke] Mastodon missing composer smoke');
+  const postsBefore = mockMastodonPosts.length;
+  const requestId = crypto.randomUUID();
+  emptyComposerLoads = 0;
+  await extensionPage.evaluate((message) => chrome.runtime.sendMessage(message), {
+    type: 'POST_REQUEST',
+    requestId,
+    intent: 'new',
+    text: '',
+    images: [{ name: 'test-image.png', type: 'image/png', data: fixtureImageData }],
+    platforms: ['mastodon'],
+    autoPost: true,
+  });
+  const giveUpAt = Date.now() + 110_000;
+  let state;
+  do {
+    await sleep(500);
+    state = await getBackgroundState(extensionPage, requestId);
+  } while (mockMastodonPosts.length === postsBefore && !state?.postingState?.done && Date.now() < giveUpAt);
+  await sleep(2_000);
+  const pages = emptyComposerLoads;
+  emptyComposerLoads = null;
+  assert(
+    mockMastodonPosts.length === postsBefore + 1 && pages === 2,
+    `expected 1 post from the second page: posts=${mockMastodonPosts.length - postsBefore} ` +
+    `pages=${pages} ${JSON.stringify(state?.postingState?.results)}`,
+  );
+}
+
+function serveReplacedMastodonPage(request, response) {
+  const url = new URL(request.url, 'https://mastodon.social');
+  if (emptyComposerLoads !== null && request.method === 'GET' && url.pathname === '/share') {
+    emptyComposerLoads += 1;
+    response.writeHead(200, { 'content-type': 'text/html' });
+    response.end(emptyComposerLoads === 1
+      ? '<!doctype html><title>Mock Mastodon Compose</title><div id="mastodon-compose"></div>'
+      : MASTODON_IMAGE_COMPOSER);
+    return true;
+  }
+  if (request.method === 'POST' && url.pathname === '/api/v1/statuses') {
+    mockMastodonPosts.push(Date.now());
+    response.writeHead(200, { 'content-type': 'application/json' });
+    response.end(JSON.stringify({
+      id: '1001',
+      url: 'https://mastodon.social/@mock/1001',
+      content: `<p>${REPLACED_PAGE_TEXT}</p>`,
+      created_at: new Date().toISOString(),
+    }));
+    return true;
+  }
+  if (url.searchParams.get('text') !== REPLACED_PAGE_TEXT) return false;
+  const replaced = url.searchParams.has('replaced');
+  if (!replaced) replacedPageLoads += 1;
+  // Slow enough that the background is already waiting for this first load.
+  setTimeout(() => sendReplacedMastodonPage(response, replaced), replaced ? 0 : 500);
+  return true;
+}
+
+function sendReplacedMastodonPage(response, replaced) {
+  response.writeHead(200, { 'content-type': 'text/html' });
+  response.write(`<!doctype html><title>Mock Mastodon Compose</title><script>
+    if (${!replaced}) addEventListener('load', () => setTimeout(() => location.replace(location.href + '&replaced=1'), 20));
+  </script>`);
+  setTimeout(() => response.end(`
+    <textarea class="autosuggest-textarea__textarea"></textarea>
+    <button class="button" type="submit">Publish</button>
+    <script>document.querySelector('button').addEventListener('click', () => {
+      fetch('/api/v1/statuses', {
+        method: 'POST',
+        body: JSON.stringify({ status: document.querySelector('textarea').value }),
+      });
+    });</script>`), replaced ? 1_500 : 0);
+}
+
 async function ensureMockMastodonComposePage(ctx, text) {
   const url = `https://mastodon.social/share?text=${encodeURIComponent(text)}`;
   const existing = ctx.pages().find((page) => page.url() === url);
@@ -299,6 +533,9 @@ async function runInstagramWizardPreviewSmoke(ctx, extensionPage) {
   console.log('[mock-smoke] Instagram wizard preview smoke');
   const text = `tutti mock instagram wizard ${Date.now()}`;
   const page = await ensureMockInstagramPage(ctx);
+  await page.evaluate(() => {
+    setTimeout(() => document.dispatchEvent(new Event('mock-render-sidebar')), 2500);
+  });
   const response = await withTimeout(
     extensionPage.evaluate(async ({ text, imageData }) => {
       const tabs = await chrome.tabs.query({ url: ['https://www.instagram.com/*'] });
@@ -360,7 +597,6 @@ async function ensureMockInstagramPage(ctx) {
     title === 'Mock Instagram Wizard',
     `mock Instagram route did not load, title="${title}", url=${page.url()}`,
   );
-  await page.waitForSelector('#create');
   return page;
 }
 
@@ -410,7 +646,7 @@ async function acceptResponsibleUseIfShown(page) {
     await accept.first().click();
     await page.waitForFunction(() => {
       const settings = chrome.storage.sync.get('settings');
-      return settings.then((stored) => (stored.settings?.responsibleUseAcceptedVersion ?? 0) >= 1);
+      return settings.then((stored) => (stored.settings?.responsibleUseAcceptedVersion ?? 0) >= 2);
     });
   }
 }
@@ -425,6 +661,21 @@ async function ensureMockXComposePage(ctx) {
   assert(title === 'Mock X Compose', `mock X route did not load, title="${title}", url=${page.url()}`);
   await page.waitForSelector('[data-testid="tweetTextarea_0"]');
   return page;
+}
+
+/** The mock composer must hold the whole text as a numbered two-post thread, not submitted. */
+async function assertXThreadDraft(ctx, text, label) {
+  const states = [];
+  for (const page of ctx.pages()) {
+    if (new URL(page.url()).hostname !== 'x.com') continue;
+    states.push(await page.evaluate(() => window.__tuttiMockXState()));
+  }
+  assert(states.every((state) => state.submitClicks === 0), `${label} clicked Post: ${JSON.stringify(states)}`);
+  const compact = (value) => value.replace(/\s+/g, '');
+  const filled = states.some(({ chunks }) => chunks.length === 2 &&
+    chunks.every((chunk, index) => chunk.startsWith(`(${index + 1}/2) `)) &&
+    compact(chunks.map((chunk) => chunk.slice('(1/2) '.length)).join('')) === compact(text));
+  assert(filled, `${label} did not fill the X thread: ${JSON.stringify(states)}`);
 }
 
 async function requestPreview(page, platform, text) {
@@ -508,6 +759,11 @@ function twoChunkText(label) {
   return (prefix + '0123456789 '.repeat(40)).slice(0, 360);
 }
 
+/**
+ * Follows the parts of X's composer that x.content.ts relies on: intent text
+ * is prefilled, pasted text lands in Draft.js blocks after a short delay, and
+ * every thread item has its own Add button, which inserts after that item.
+ */
 function mockXComposeHtml() {
   return `<!doctype html>
 <html>
@@ -532,38 +788,64 @@ function mockXComposeHtml() {
   </header>
   <main>
     <section role="dialog" aria-label="Compose post">
-      <div id="editors">
-        <div data-testid="tweetTextarea_0" role="textbox" contenteditable="true" aria-label="Post text"></div>
-      </div>
+      <div id="items"></div>
       <input data-testid="fileInput" type="file" multiple style="display:none">
-      <button data-testid="addButton" aria-label="Add post" type="button" onclick="window.__tuttiMockAddEditor()">+</button>
-      <button data-testid="tweetButton" type="button" onclick="window.__tuttiMockSubmit()">Post</button>
+      <button data-testid="tweetButton" type="button" disabled>Post</button>
     </section>
   </main>
   <script>
-    let editorCount = 1;
-    window.__tuttiMockAddEditor = () => {
-      const editor = document.createElement('div');
-      editor.setAttribute('data-testid', 'tweetTextarea_' + editorCount);
-      editor.setAttribute('role', 'textbox');
-      editor.setAttribute('contenteditable', 'true');
-      editor.setAttribute('aria-label', 'Post text ' + editorCount);
-      document.querySelector('#editors').appendChild(editor);
-      editorCount += 1;
-    };
-    window.__tuttiMockSubmit = () => {
-      const id = String(Date.now());
-      localStorage.setItem('tutti:x-latest-post', JSON.stringify({ id, capturedAt: Date.now() }));
-      const link = document.createElement('a');
-      link.href = '/mockuser/status/' + id;
-      link.textContent = Array.from(document.querySelectorAll('[data-testid^="tweetTextarea_"]'))
-        .map((node) => node.textContent || '')
-        .join(' ');
-      document.body.appendChild(link);
-    };
-    document.querySelector('[data-testid="addButton"]').addEventListener('keydown', (event) => {
-      if (event.key === 'Enter' || event.code === 'Enter') window.__tuttiMockAddEditor();
-    });
+    const items = document.querySelector('#items');
+    const postButton = document.querySelector('[data-testid="tweetButton"]');
+    const editors = () => Array.from(items.querySelectorAll('[role="textbox"]'));
+    let submitClicks = 0;
+
+    function readText(editor) {
+      const blocks = Array.from(editor.querySelectorAll('[data-block="true"]'));
+      return blocks.length ? blocks.map((block) => block.textContent).join('\\n') : editor.textContent;
+    }
+    function render(editor, text) {
+      editor.replaceChildren(...text.split('\\n').map((line) => {
+        const block = document.createElement('div');
+        block.dataset.block = 'true';
+        block.textContent = line;
+        return block;
+      }));
+      refresh();
+    }
+    function refresh() {
+      editors().forEach((editor, index) => editor.setAttribute('data-testid', 'tweetTextarea_' + index));
+      postButton.disabled = editors().some((editor) => !readText(editor).trim());
+    }
+    function addItem(previous) {
+      const item = document.createElement('section');
+      item.innerHTML =
+        '<div role="textbox" contenteditable="true" aria-label="Post text"></div>' +
+        '<button data-testid="addButton" aria-label="Add post" type="button">+</button>';
+      const [editor, addButton] = item.children;
+      editor.addEventListener('paste', (event) => {
+        event.preventDefault();
+        const pasted = event.clipboardData.getData('text/plain');
+        setTimeout(() => render(editor, readText(editor) + pasted), 50);
+      });
+      editor.addEventListener('input', refresh);
+      addButton.addEventListener('click', () => addItem(item));
+      addButton.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+        addItem(item);
+      });
+      if (previous) previous.after(item);
+      else items.append(item);
+      refresh();
+      editor.focus();
+      return editor;
+    }
+
+    const first = addItem();
+    const prefill = new URLSearchParams(location.search).get('text');
+    if (prefill) render(first, prefill);
+    postButton.addEventListener('click', () => { submitClicks += 1; });
+    window.__tuttiMockXState = () => ({ chunks: editors().map(readText), submitClicks });
   </script>
 </body>
 </html>`;

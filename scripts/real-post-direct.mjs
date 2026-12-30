@@ -11,6 +11,9 @@ import {
   resolveExtensionId,
   waitForCdpTarget,
 } from './e2e/cdp-harness.mjs';
+import { guardRealPostRequest } from './e2e/real-post-guard.mjs';
+
+await guardRealPostRequest([process.argv[2]], 'real-post-direct');
 
 const platform = process.argv[2];
 if (!platform) { console.error('usage: node scripts/real-post-direct.mjs <platform>'); process.exit(1); }

@@ -1,3 +1,4 @@
+import './live-open-gate.mjs';
 // 拡張がそもそも load されてるか / どの extension ID か確認
 import puppeteer from 'puppeteer-core';
 const ws = (await (await fetch('http://localhost:9222/json/version')).json()).webSocketDebuggerUrl;

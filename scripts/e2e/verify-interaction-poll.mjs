@@ -1,3 +1,4 @@
+import './live-open-gate.mjs';
 // v0.5.10 Surface verify: interaction polling end-to-end
 //
 // 1. notifyInteractions=true をセット

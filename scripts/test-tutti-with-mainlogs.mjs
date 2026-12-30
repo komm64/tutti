@@ -1,6 +1,9 @@
 // Like test-tutti-bigger but captures MAIN-world page console logs too.
 import puppeteer from 'puppeteer-core';
 import { connectPuppeteerCdp, disconnectCdp, resolveExtensionId } from './e2e/cdp-harness.mjs';
+import { guardRealPostRequest } from './e2e/real-post-guard.mjs';
+
+await guardRealPostRequest(['mastodon'], 'test-tutti-with-mainlogs');
 const browser = await connectPuppeteerCdp({ puppeteer, browserURL: 'http://localhost:9222' });
 const EXT_ID = await resolveExtensionId(browser);
 

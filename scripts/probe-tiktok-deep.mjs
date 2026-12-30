@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // TikTok upload modal の深堀り。video 入る前後の DOM 変化を観察。
 import { WebSocket } from 'ws';
 import { writeFileSync, appendFileSync } from 'fs';

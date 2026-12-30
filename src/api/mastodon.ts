@@ -105,6 +105,7 @@ export async function postViaApi(
     if (input.visibility) body['visibility'] = input.visibility;
     if (input.replyToId) body['in_reply_to_id'] = input.replyToId;
 
+    input.signal?.throwIfAborted();
     statusRequestInFlight = true;
     const res = await fetch(`${creds.instance}/api/v1/statuses`, {
       method: 'POST',

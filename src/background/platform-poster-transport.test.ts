@@ -595,6 +595,128 @@ describe('platform poster transport boundaries', () => {
     expect(mocks.closeTabSafely).toHaveBeenCalledOnce();
   });
 
+  it('does not open a new composer after the request was cancelled', async () => {
+    mocks.resolveAdapter.mockResolvedValue(adapter('x'));
+    mocks.tryApiPath.mockResolvedValue('no-credentials');
+    const cancellation = new AbortController();
+    mocks.sendPostMessageWhenReady.mockImplementation(async () => {
+      cancellation.abort(new Error('cancelled'));
+      return {
+        type: 'POST_RESULT',
+        platform: 'x',
+        success: false,
+        flow: { mode: 'post', submitReached: false, failedStep: 'wait-submit' },
+        error: 'button did not become ready',
+      } satisfies PostResultMessage;
+    });
+
+    const result = await createPoster().postToPlatform(
+      'x',
+      'hello',
+      undefined,
+      undefined,
+      undefined,
+      true,
+      { signal: cancellation.signal, deadlineAt: 12_345 },
+    );
+
+    expect(result).toMatchObject({ success: false, error: 'cancelled' });
+    expect(mocks.openOrFocusTab).toHaveBeenCalledOnce();
+    expect(mocks.sendPostMessageWhenReady).toHaveBeenCalledOnce();
+    expect(mocks.sendPostMessageWhenReady).toHaveBeenCalledWith(
+      42,
+      expect.objectContaining({ deadlineAt: 12_345 }),
+      cancellation.signal,
+    );
+    expect(mocks.tryApiPath.mock.calls[0]?.at(-1)).toBe(cancellation.signal);
+  });
+
+  it('does not open a composer when the API lookup ends after the cancel', async () => {
+    mocks.resolveAdapter.mockResolvedValue(adapter('mastodon'));
+    const cancellation = new AbortController();
+    mocks.tryApiPath.mockImplementation(async () => {
+      cancellation.abort(new Error('cancelled'));
+      return 'no-credentials';
+    });
+
+    const result = await createPoster().postToPlatform(
+      'mastodon', 'hello', undefined, undefined, undefined, true,
+      { signal: cancellation.signal },
+    );
+
+    expect(result).toMatchObject({ success: false, error: 'cancelled' });
+    expect(mocks.openOrFocusTab).not.toHaveBeenCalled();
+  });
+
+  it('moves an image preview to a fresh tab when an earlier post still runs in the page', async () => {
+    mocks.resolveAdapter.mockResolvedValue(adapter('mastodon'));
+    mocks.sendPostMessageWhenReady
+      .mockResolvedValueOnce({
+        type: 'POST_RESULT',
+        platform: 'mastodon',
+        success: false,
+        flow: { mode: 'preview', submitReached: false, failedStep: 'previous-post-running' },
+        error: 'busy',
+      } satisfies PostResultMessage)
+      .mockResolvedValueOnce({
+        type: 'POST_RESULT',
+        platform: 'mastodon',
+        success: true,
+      } satisfies PostResultMessage);
+
+    const result = await createPoster().postToPlatform(
+      'mastodon', 'hello', [{ name: 'a.png', type: 'image/png', data: 'AA==' }],
+      undefined, undefined, false,
+    );
+
+    expect(result).toMatchObject({ success: true });
+    expect(mocks.openOrFocusTab).toHaveBeenCalledTimes(2);
+    expect(mocks.openOrFocusTab).toHaveBeenLastCalledWith(
+      expect.anything(), expect.anything(), expect.anything(),
+      expect.objectContaining({ reuseExistingTab: false }),
+    );
+  });
+
+  // tutti-issues#154: nothing was uploaded yet, so a fresh page is safe.
+  it.each([
+    ['retries', 'mastodon', 'verify-compose', 'verify-login', 2],
+    ['retries', 'mastodon', 'verify-compose', undefined, 2],
+    ['retries', 'mastodon', 'verify-compose', 'prepare-composer', 2],
+    ['does not retry', 'mastodon', 'verify-compose', 'verify-media', 1],
+    ['does not retry', 'threads', 'verify-compose', 'prepare-composer', 1],
+    ['does not retry', 'mastodon', 'attach-media', 'verify-compose', 1],
+  ] as const)(
+    '%s a %s image post that failed at %s after %s',
+    async (_label, platform, failedStep, lastCompletedStep, opened) => {
+      mocks.resolveAdapter.mockResolvedValue(adapter(platform));
+      mocks.sendPostMessageWhenReady.mockResolvedValueOnce({
+        type: 'POST_RESULT',
+        platform,
+        success: false,
+        flow: { mode: 'post', submitReached: false, lastCompletedStep, failedStep },
+        error: 'failed',
+      } satisfies PostResultMessage);
+      if (opened === 2) {
+        mocks.sendPostMessageWhenReady.mockResolvedValueOnce({
+          type: 'POST_RESULT',
+          platform: 'mastodon',
+          success: true,
+          confirmed: true,
+          url: 'https://mastodon.social/@mock/1',
+        } satisfies PostResultMessage);
+      }
+
+      const result = await createPoster().postToPlatform(
+        platform, '', [{ name: 'a.png', type: 'image/png', data: 'AA==' }],
+        undefined, undefined, true,
+      );
+
+      expect(result.success).toBe(opened === 2);
+      expect(mocks.openOrFocusTab).toHaveBeenCalledTimes(opened);
+      expect(mocks.sendPostMessageWhenReady).toHaveBeenCalledTimes(opened);
+    },
+  );
+
   it('closes a failed text-only preview tab before opening the retry', async () => {
     const x = adapter('x');
     mocks.resolveAdapter.mockResolvedValue(x);

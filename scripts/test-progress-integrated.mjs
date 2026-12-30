@@ -1,6 +1,9 @@
 // Verify v0.4.6: progress integrated into SNS rows, preview wording instead of "Posting..."
 import puppeteer from 'puppeteer-core';
 import { connectPuppeteerCdp, disconnectCdp, resolveExtensionId } from './e2e/cdp-harness.mjs';
+import { guardLivePreview } from './e2e/real-post-guard.mjs';
+
+await guardLivePreview(['x', 'mastodon'], 'test-progress-integrated');
 const browser = await connectPuppeteerCdp({ puppeteer, browserURL: 'http://localhost:9222', protocolTimeout: 60000 });
 const EXT_ID = await resolveExtensionId(browser);
 

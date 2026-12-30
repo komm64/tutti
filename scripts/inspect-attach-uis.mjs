@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // Inspect each compose UI's attach button structure to find selectors that
 // open the file input WITHOUT triggering the OS file picker (i.e., they just
 // reveal a hidden <input type="file"> that we can write to).

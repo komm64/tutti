@@ -2,6 +2,9 @@
 import puppeteer from 'puppeteer-core';
 import { connectPuppeteerCdp, disconnectCdp, resolveExtensionId } from './e2e/cdp-harness.mjs';
 import { writeFileSync, appendFileSync, readFileSync } from 'fs';
+import { guardLivePreview } from './e2e/real-post-guard.mjs';
+
+await guardLivePreview(['instagram'], 'test-tutti-instagram');
 
 const LOG = 'scripts/ig-test.log';
 writeFileSync(LOG, `=== ${new Date().toISOString()} ===\n`);

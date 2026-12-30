@@ -194,9 +194,12 @@
   "uiLanguageHint": { "message": "Surcharge la langue du navigateur uniquement pour l'interface de Tutti. Affecte le popup, le panneau latéral et la page d'options ; n'affecte pas les réseaux sociaux." },
   "runtimePixivSecurityPrompt": { "message": "Tutti: Termine le CAPTCHA dans l'onglet $PLATFORM$. La publication reprendra automatiquement.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "runtimePixivSecurityResuming": { "message": "Vérification de sécurité terminée. Publication..." },
-  "runtimePixivSecurityTimeout": { "message": "Pixiv : la vérification de sécurité n'a pas été terminée dans les 5 minutes" },
+  "runtimePixivSecurityTimeout": { "message": "Pixiv : la vérification de sécurité n'a pas été terminée à temps" },
   "userActionRequiredNotifyTitle": { "message": "Tutti a besoin de ton intervention" },
   "userActionRequiredCaptcha": { "message": "Termine le CAPTCHA dans l'onglet $PLATFORM$. La publication reprendra automatiquement.", "placeholders": { "PLATFORM": { "content": "$1" } } },
   "userActionRequiredConfirmation": { "message": "Termine la confirmation dans l'onglet $PLATFORM$. La publication reprendra automatiquement.", "placeholders": { "PLATFORM": { "content": "$1" } } },
-  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky : la confirmation n'a pas été effectuée dans les 5 minutes" }
+  "runtimeBlueskyConfirmationTimeout": { "message": "Bluesky : la confirmation n'a pas été effectuée dans les 5 minutes" },
+  "failureReasonAccountRestricted": { "message": "Ce compte est peut-être verrouillé ou suspendu" },
+  "failureGuidanceAccountRestricted": { "message": "Ouvre $PLATFORM$ dans ton navigateur et vérifie l'état du compte. Tutti s'est arrêté et ne réessaiera pas automatiquement.", "placeholders": { "PLATFORM": { "content": "$1" } } },
+  "responsibleUseDialogPageOperation": { "message": "Tutti manipule la page du site à ta place. Certains services peuvent restreindre ou suspendre les comptes qui utilisent ce type d'outil. Utilise-le selon ton propre jugement." }
 }

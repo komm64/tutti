@@ -8,6 +8,8 @@ import {
   getXThreadAddPostTarget,
   getXThreadTextarea,
   getXThreadTextareas,
+  hasExactXDraftText,
+  hasXDraftAttachment,
   hasXMediaAttachment,
   readXEditableText,
 } from './x-compose-dom';
@@ -22,6 +24,25 @@ describe('X thread compose DOM selection', () => {
 
     expect(getXThreadTextareas(document, () => true)).toHaveLength(1);
     expect(getXThreadTextarea(document, 1, () => true)?.textContent).toBe('actual');
+  });
+
+  it('does not take a timeline video for a draft attachment', () => {
+    document.body.innerHTML = '<main><video></video></main>';
+    expect(hasXDraftAttachment(document, () => true)).toBe(false);
+    document.querySelector('main')!.innerHTML += '<div data-testid="attachments"></div>';
+    expect(hasXDraftAttachment(document, () => true)).toBe(true);
+  });
+
+  it.each([
+    ['Made it. #last', true],
+    ['Made it. #lastt', false],
+    ['Made it. #las', false],
+    ['Made it.\u00a0#last\u200b', true],
+  ])('compares the whole draft text: %j is %s', (shown, expected) => {
+    document.body.innerHTML = '<div data-testid="tweetTextarea_0" role="textbox" contenteditable="true"></div>';
+    document.querySelector('[role="textbox"]')!.textContent = shown;
+
+    expect(hasExactXDraftText(document, 'Made it.\n#last', () => true)).toBe(expected);
   });
 
   it('uses the X textarea id instead of the current visible array position', () => {

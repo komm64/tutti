@@ -9,14 +9,12 @@ import type {
   PostToPlatformMessage,
 } from '../messages';
 import { getLastSeenUsers } from '../storage';
+import { classifyAccountStop, isAccountStopAction } from '../utils/account-stop';
+import { accountStopFailure } from '../utils/account-stop-result';
 import { t } from '../utils/i18n';
 import { log } from '../utils/logger';
-import {
-  buildLoginRedirectErrorForUrl,
-  buildMissingReceiverLoginError,
-  isMissingReceiverError,
-  sendPostMessageWhenReady,
-} from './content-dispatch';
+import { sendPostMessageWhenReady } from './content-dispatch';
+import { PREVIOUS_POST_RUNNING_STEP } from '../messages/posting';
 import {
   buildDomPostAttempts,
   type DomPostAttempt,
@@ -42,6 +40,7 @@ import {
   unconfirmedPostResult,
   withFlow,
 } from './post-result-policy';
+import { accountStopForUrl, readTabAccountStop } from './tab-account-stop';
 import { closeTabSafely, openOrFocusTab } from './tab-management';
 import type {
   PostExecutionOptions,
@@ -94,6 +93,7 @@ export function createPostingTransport(options: PostingTransportOptions) {
     for (let index = 0; index < attempts.length; index += 1) {
       const attempt = attempts[index]!;
       if (attempt.delayBeforeMs) await sleep(attempt.delayBeforeMs);
+      postOptions.signal?.throwIfAborted();
       try {
         return await postSingleChunk(
           adapter,
@@ -133,8 +133,13 @@ export function createPostingTransport(options: PostingTransportOptions) {
           };
         }
         // A page-load timeout happens before the content script receives the
-        // media, so a fresh composer cannot duplicate an upload.
-        if (rawImages?.length && !(error instanceof PageLoadTimeoutError)) {
+        // media, so a fresh composer cannot duplicate an upload. The same holds
+        // when the page refused the run because an earlier post still runs in it,
+        // or when the page never showed a composer (tutti-issues#154).
+        const mediaNotHandedOver = error instanceof PageLoadTimeoutError ||
+          flow?.failedStep === PREVIOUS_POST_RUNNING_STEP ||
+          composerNeverAppeared(adapter.id, flow);
+        if (rawImages?.length && !mediaNotHandedOver) {
           log.warn(
             `${adapter.id}: media attempt "${attempt.label}" failed ` +
             'before submit; refusing an automatic re-upload in a fresh composer',
@@ -192,6 +197,7 @@ export function createPostingTransport(options: PostingTransportOptions) {
         cw,
         visibility,
         replyToUrl,
+        postOptions.signal,
       );
       const apiOutcome = resolveApiPostOutcome(
         adapter.id,
@@ -238,6 +244,7 @@ export function createPostingTransport(options: PostingTransportOptions) {
       forceForeground,
     );
     const openOptions = resolvePreSubmitLoadOptions(adapter);
+    postOptions.signal?.throwIfAborted();
     const { tab, wasCreated } = await openOrFocusTab(
       overrideUrl ?? getComposeUrlForMedia(adapter, text, images),
       adapter.matchUrl,
@@ -267,16 +274,13 @@ export function createPostingTransport(options: PostingTransportOptions) {
     try {
       let currentTab = await browser.tabs.get(tab.id).catch(() => tab);
       let tabUrlBefore = currentTab.url ?? currentTab.pendingUrl;
-      const loginRedirectError = buildLoginRedirectErrorForUrl(
-        currentTab.url ?? currentTab.pendingUrl ?? '',
-      );
-      if (loginRedirectError) {
+      const initialStop = accountStopForUrl(tabUrlBefore);
+      if (initialStop) {
         return withFlow({
           type: 'POST_RESULT',
           platform: adapter.id,
           success: false,
-          userAction: 'sign-in',
-          error: loginRedirectError,
+          ...initialStop,
         }, {
           ...baseFlow,
           tabUrlBefore,
@@ -299,6 +303,7 @@ export function createPostingTransport(options: PostingTransportOptions) {
         textChunks,
         images,
         dryRun,
+        deadlineAt: postOptions.deadlineAt,
         expectedUser,
         cw,
         visibility,
@@ -306,26 +311,8 @@ export function createPostingTransport(options: PostingTransportOptions) {
 
       const dispatchStartedAt = Date.now();
       try {
-        response = await sendPostMessageWhenReady(tab.id, message);
+        response = await sendPostMessageWhenReady(tab.id, message, postOptions.signal);
       } catch (error) {
-        if (isMissingReceiverError(error)) {
-          const loginError = await buildMissingReceiverLoginError(tab.id, adapter.id);
-          if (loginError) {
-            return {
-              type: 'POST_RESULT',
-              platform: adapter.id,
-              success: false,
-              userAction: 'sign-in',
-              flow: {
-                ...baseFlow,
-                tabUrlBefore,
-                failedStep: 'verify-login',
-                submitReached: false,
-              },
-              error: loginError,
-            };
-          }
-        }
         const recovered = await options.confirmation
           .recoverFromAmbiguousDispatchFailure(
             error,
@@ -383,6 +370,11 @@ export function createPostingTransport(options: PostingTransportOptions) {
             error: undefined,
           };
         }
+        // Returned, not thrown: a throw would open a fresh composer and retry.
+        if (
+          isAccountStopAction(response.userAction) &&
+          response.flow?.submitReached !== true
+        ) return response;
         throw new PostFlowError(
           response.error ?? t('runtimePostFailed'),
           response.flow,
@@ -406,9 +398,22 @@ export function createPostingTransport(options: PostingTransportOptions) {
         submitReached: withUrl.flow?.submitReached ?? true,
       });
     } catch (error) {
+      const failedFlow = error instanceof PostFlowError ? error.flow : undefined;
+      const stop = !response?.success && failedFlow?.submitReached !== true
+        ? await readTabAccountStop(tab.id, adapter.id)
+        : undefined;
+      if (stop) {
+        return withFlow({
+          type: 'POST_RESULT',
+          platform: adapter.id,
+          success: false,
+          ...stop,
+        }, { ...baseFlow, failedStep: 'verify-login', ...failedFlow });
+      }
       const preserveFailedMediaCompose =
         autoPost &&
-        rawImages?.length;
+        rawImages?.length &&
+        !composerNeverAppeared(adapter.id, failedFlow);
       if (
         typeof createdAttemptTabId === 'number' &&
         response?.flow?.submitReached !== true &&
@@ -437,6 +442,21 @@ export function createPostingTransport(options: PostingTransportOptions) {
   }
 
   return { postSingleChunkWithRetry };
+}
+
+const MEDIA_FREE_PREPARE: ReadonlySet<PlatformId> = new Set(['mastodon']);
+
+/**
+ * The shared post flow looks for the composer before it touches any media.
+ * Bluesky and Threads attach media in steps of their own before that flow, so
+ * "prepare-composer" only counts for networks whose prepare step touches none.
+ * The login step is only recorded when an account name is remembered.
+ */
+function composerNeverAppeared(platform: PlatformId, flow?: PostFlowTrace): boolean {
+  return flow?.failedStep === 'verify-compose' && (
+    [undefined, 'preflight', 'verify-login'].includes(flow.lastCompletedStep) ||
+    (flow.lastCompletedStep === 'prepare-composer' && MEDIA_FREE_PREPARE.has(platform))
+  );
 }
 
 export function resolveApiPostOutcome(
@@ -475,11 +495,14 @@ export function resolveApiPostOutcome(
       failedStep: 'capture-url',
     });
   }
+  const error = apiResult.error ?? t('runtimeUnknownError');
+  const stop = classifyAccountStop({ error });
   return withFlow({
     type: 'POST_RESULT',
     platform,
     success: false,
-    error: apiResult.error ?? t('runtimeUnknownError'),
+    error,
+    ...(stop && accountStopFailure(stop, error)),
   }, {
     ...flow,
     submitReached: false,

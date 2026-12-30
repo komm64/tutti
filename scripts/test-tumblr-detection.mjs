@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // Verify new detection strategy on live Tumblr.
 import puppeteer from 'puppeteer-core';
 import { connectPuppeteerCdp, disconnectCdp } from './e2e/cdp-harness.mjs';

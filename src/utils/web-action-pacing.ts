@@ -1,5 +1,5 @@
 import { sleep } from './dom';
-import { measurePostStage } from './post-submission-state';
+import { assertPostDeadlineNotPassed, measurePostStage } from './post-submission-state';
 
 export type WebActionKind =
   | 'navigation'
@@ -58,5 +58,6 @@ export async function clickElementWithPacing(
   options: WebActionPacingOptions = {},
 ): Promise<void> {
   await waitForWebActionPacing(kind, options);
+  assertPostDeadlineNotPassed();
   element.click();
 }

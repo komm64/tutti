@@ -21,6 +21,7 @@ import {
 import { openReplyComposerIfOnPostPage } from '../src/utils/reply-compose';
 import { waitForCondition } from '../src/utils/dom';
 import { t } from '../src/utils/i18n';
+import { hasPostSubmissionStarted } from '../src/utils/post-submission-state';
 
 /**
  * GIF / 動画は upload API が 202 を返したあと server 側で変換処理が続く。処理中も
@@ -44,6 +45,17 @@ async function waitForMastodonMediaProcessed(): Promise<void> {
     { timeoutMs: MASTODON_MEDIA_PROCESSING_TIMEOUT_MS, intervalMs: 250 },
   );
   if (!done) throw new Error('Mastodon: media is still processing; the post was not submitted');
+}
+
+/** Counts and flags only: this line ends up in user reports. */
+function logMissingComposer(): void {
+  const mount = document.querySelector('#mastodon-compose');
+  log.warn(
+    `mastodon: no composer (sharePage=${location.pathname === '/share'}, ` +
+    `visibility=${document.visibilityState}, ready=${document.readyState}, ` +
+    `mount=${!!mount}, mountChildren=${mount?.childElementCount ?? 0}, ` +
+    `forms=${document.forms.length}, textareas=${document.querySelectorAll('textarea').length})`,
+  );
 }
 
 function detectMastodonUser(): string | null {
@@ -204,7 +216,13 @@ async function runPost(
   images?: ImageAttachment[],
   dryRun?: boolean,
 ): Promise<PostResultMessage> {
-  return await runComposerEngine(createMastodonComposerDriver(), { text, images, dryRun });
+  try {
+    return await runComposerEngine(createMastodonComposerDriver(), { text, images, dryRun });
+  } catch (error) {
+    const { textarea } = await resolveSelectors('mastodon', MASTODON_SELECTORS);
+    if (!hasPostSubmissionStarted() && !document.querySelector(textarea)) logMissingComposer();
+    throw error;
+  }
 }
 
 function readCapturedMastodonPostUrl(text: string): string | undefined {

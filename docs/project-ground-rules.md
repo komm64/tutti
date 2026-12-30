@@ -39,6 +39,32 @@ writes a JSON report under `.tmp/test-stability/`. On failure,
 `.tmp/test-stability/last-failure.json` records the failing iteration, report
 path, and full failed test names.
 
+## Live SNS Accounts
+
+No automated run on a real SNS account. Previews that stop before the post
+button count too. Test on offline mock pages and with unit tests.
+
+A live run needs the owner's recorded OK first, naming the account, the number
+of runs and the purpose. `scripts/e2e/real-post-guard.mjs` enforces this: without
+a matching entry every live script stops before it connects to a browser. The
+entry is a line in the owner's `approvals.jsonl`, valid for 24 hours:
+
+```json
+{"ts":"<ISO time>","live_sns":[{"kind":"preview","platform":"bluesky","account":"<which test account>","runs":1,"purpose":"<why>"}]}
+```
+
+`kind` is `post`, `preview`, or `open` for a script that only opens pages (then
+`platform` is the script name). Never write such an entry yourself. Even with an
+approval, posts and previews together are capped at three per SNS in 24 hours,
+30 minutes apart. After a failure the matrix leaves that SNS alone. A login form
+or checkpoint page stops the account and its linked account until a person has
+checked it. Never repeat a live run to investigate a failure.
+
+Do not schedule jobs that touch a real SNS account.
+
+Never put post URLs or handles of real accounts in public text (PRs, issues,
+comments, commits, files). Write "verified, URL kept privately".
+
 ## Posting Change Commit Gate
 
 For any change that touches posting, media attach, platform capabilities, URL
@@ -49,36 +75,20 @@ commit until both gates below are satisfied on the exact code to be committed:
 npm run verify:commit
 ```
 
-Then run the Surface real-browser preview matrix on the same built extension:
+and mock-page coverage of the affected SNS and draft shapes:
 
 ```powershell
-$env:E2E_CDP = 'http://127.0.0.1:9223'
-$env:E2E_EXTENSION_ID = '<loaded-extension-id>'
-node scripts/e2e/surface-posting-matrix.mjs --mode preview --repeat 2
+node scripts/e2e/mock-browser-smoke.mjs
 ```
 
-The default per-case budget is 360 seconds because grouped Surface video runs
-normally approach three minutes. Use `--case-timeout-ms 180000` or lower only
-when diagnosing failures. The JSON report is checkpointed after every completed
-or timed-out iteration and preserves any per-platform results recovered from
-background state.
+Cover, where supported by the SNS: text only, image only, text + image, video
+only, text + video, image + video input normalized to video-only, long text +
+image, and an immediate repeated run.
 
-The matrix must cover, where supported by each SNS:
-
-- text only
-- image only
-- text + image
-- video only
-- text + video
-- image + video input normalized to video-only
-- long text + image
-- immediate repeated posting or preview (`--repeat 2` or higher)
-
-Preview results must be `success=true`, `preview=true`, have no post URL, and
-must not add post history. They must also include a flow trace with
-`submitReached=false`. Real post checks may be narrower, but every selected SNS
-must return `success=true`, `confirmed=true`, `flow.submitReached=true`, no hard
-verify errors, and a captured post URL before a CWS upload.
+A preview must be `success=true`, `preview=true`, have no post URL, add no post
+history, and carry a flow trace with `submitReached=false`. If the owner approves
+a live preview or post, `surface-posting-matrix.mjs` checks the same; a post must
+also return `confirmed=true`, `flow.submitReached=true` and a captured post URL.
 
 Tutti currently does not support simultaneous image + video output from the
 popup. If a user supplies mixed image/video files, the popup normalizes that
@@ -96,8 +106,9 @@ Do not mix: bug fix + broad refactor, selector update + posting-flow change,
 posting-behavior changes on several SNS, UI work + background/inject-helper work,
 or an unverified refactor + CWS release.
 
-For posting/media/URL-capture changes, run the Surface gate on the same build
-before CWS upload, with the target platform/case in `post` mode, and keep the
+For posting/media/URL-capture changes, ask the owner before CWS upload for one
+approved live post of the changed platform/case on the same build, or for an
+explicit exception, and keep the
 summary JSON (version, platforms, cases, mode, result summary, generatedAt).
 Large refactors follow the strangler pattern: characterization test first,
 move one platform or responsibility at a time, Surface-check, then continue.

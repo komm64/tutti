@@ -1,3 +1,4 @@
+import './live-open-gate.mjs';
 import { chromium } from 'playwright';
 
 const hostPattern = new RegExp(process.argv[2] ?? 'pixiv\\.net|deviantart\\.com|instagram\\.com');

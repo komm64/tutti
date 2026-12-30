@@ -12,11 +12,7 @@
   </style>
 </head>
 <body>
-  <a aria-label="Profile" href="/mockinstagram/">Profile</a>
-  <button id="create" aria-label="Create" type="button">
-    <svg aria-label="New post"></svg>
-    Create
-  </button>
+  <nav></nav>
   <main id="wizard"></main>
   <script>
     window.__tuttiMockInstagramState = {
@@ -28,9 +24,16 @@
     const state = window.__tuttiMockInstagramState;
     const wizard = document.querySelector('#wizard');
 
-    document.querySelector('#create').addEventListener('click', () => {
-      state.transitions.push('create');
-      renderUpload();
+    // Instagram renders the sidebar well after the document is ready.
+    document.addEventListener('mock-render-sidebar', () => {
+      document.querySelector('nav').innerHTML =
+        '<a aria-label="Profile" href="/mockinstagram/">Profile</a>' +
+        '<button id="create" aria-label="Create" type="button">' +
+        '<svg aria-label="New post"></svg> Create</button>';
+      document.querySelector('#create').addEventListener('click', () => {
+        state.transitions.push('create');
+        renderUpload();
+      });
     });
 
     function renderUpload() {
@@ -40,12 +43,13 @@
       document.querySelector('#media').addEventListener('change', (event) => {
         state.fileCount = event.currentTarget.files.length;
         state.transitions.push('file-selected');
-        renderCrop();
+        renderCrop(URL.createObjectURL(event.currentTarget.files[0]));
       });
     }
 
-    function renderCrop() {
+    function renderCrop(previewUrl) {
       wizard.innerHTML = '<section role="dialog" aria-label="Crop">' +
+        '<img src="' + previewUrl + '" width="120" height="120">' +
         '<div id="crop-options"></div>' +
         '<button id="crop-selector" type="button">Select crop</button>' +
         '<button id="crop-next" type="button">Next</button>' +

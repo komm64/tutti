@@ -1,3 +1,4 @@
+import './live-open-gate.mjs';
 import { chromium } from 'playwright';
 
 const browser = await chromium.connectOverCDP(process.env.E2E_CDP ?? 'http://127.0.0.1:9222');

@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // During image upload, what DOM elements indicate "uploading" vs "ready"?
 // Snapshot every 200ms after inject to find the transition signal per SNS.
 import puppeteer from 'puppeteer-core';

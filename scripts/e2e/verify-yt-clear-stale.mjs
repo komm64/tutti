@@ -1,3 +1,4 @@
+import './live-open-gate.mjs';
 /**
  * YouTube detector が null を返したとき stale 値が clear されるか verify。
  * Surface dummy は YT logged out なので、 detector は null を返すはず。

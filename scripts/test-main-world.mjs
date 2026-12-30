@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // Pure MAIN-world inject test (via puppeteer page.evaluate, no content script).
 import puppeteer from 'puppeteer-core';
 import { connectPuppeteerCdp, disconnectCdp } from './e2e/cdp-harness.mjs';

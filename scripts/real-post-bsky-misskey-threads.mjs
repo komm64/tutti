@@ -1,6 +1,9 @@
 // Real auto-post test for Bluesky / Misskey / Threads with image.
 import puppeteer from 'puppeteer-core';
 import { connectPuppeteerCdp, disconnectCdp, resolveExtensionId } from './e2e/cdp-harness.mjs';
+import { guardRealPostRequest } from './e2e/real-post-guard.mjs';
+
+await guardRealPostRequest(['bluesky', 'misskey', 'threads'], 'real-post-bsky-misskey-threads');
 const browser = await connectPuppeteerCdp({ puppeteer, browserURL: 'http://localhost:9222', protocolTimeout: 60000 });
 const EXT_ID = await resolveExtensionId(browser);
 

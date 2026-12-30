@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // Test which event dispatch pattern actually triggers Mastodon's upload reaction.
 import puppeteer from 'puppeteer-core';
 import { connectPuppeteerCdp, disconnectCdp } from './e2e/cdp-harness.mjs';

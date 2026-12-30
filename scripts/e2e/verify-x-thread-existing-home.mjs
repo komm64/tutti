@@ -22,6 +22,9 @@ import {
   resolveCdpEndpoint,
   resolveExtensionId,
 } from './cdp-harness.mjs';
+import { guardLivePreview, guardRealPostRequest } from './real-post-guard.mjs';
+
+await (process.argv.includes('--post') ? guardRealPostRequest : guardLivePreview)(['x'], 'verify-x-thread-existing-home');
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(__dirname, '..', '..');

@@ -94,6 +94,50 @@ describe('buildMissingReceiverLoginError', () => {
     await assertion;
   });
 
+  it.each([
+    ['its own response limit', undefined, POST_MESSAGE_RESPONSE_TIMEOUT_MS],
+    ['an earlier platform deadline', 1_000, 1_000],
+    ['its own limit over a later platform deadline', 900_000, POST_MESSAGE_RESPONSE_TIMEOUT_MS],
+  ])('gives the page %s', async (_label, platformBudgetMs, expectedBudgetMs) => {
+    vi.useFakeTimers();
+    const sendMessage = vi.fn(async (_tabId: number, _message: unknown) => undefined);
+    vi.stubGlobal('browser', { tabs: { sendMessage } });
+    const now = Date.now();
+
+    await sendPostMessageWhenReady(123, {
+      type: 'POST_TO_PLATFORM',
+      platform: 'x',
+      text: 'hello',
+      deadlineAt: platformBudgetMs === undefined ? undefined : now + platformBudgetMs,
+    });
+
+    expect(sendMessage).toHaveBeenCalledWith(123, expect.objectContaining({
+      deadlineAt: now + expectedBudgetMs,
+    }));
+  });
+
+  it('stops looking for the page once the request was cancelled', async () => {
+    vi.useFakeTimers();
+    const cancellation = new AbortController();
+    const sendMessage = vi.fn(async () => {
+      cancellation.abort(new Error('cancelled'));
+      throw new Error('Could not establish connection. Receiving end does not exist.');
+    });
+    vi.stubGlobal('browser', {
+      i18n: { getMessage: (key: string) => key },
+      tabs: { get: vi.fn(async () => ({ url: 'https://x.com/home' })), sendMessage },
+    });
+
+    const assertion = expect(sendPostMessageWhenReady(123, {
+      type: 'POST_TO_PLATFORM',
+      platform: 'x',
+      text: 'hello',
+    }, cancellation.signal)).rejects.toThrow('cancelled');
+    await vi.advanceTimersByTimeAsync(1_000);
+    await assertion;
+    expect(sendMessage).toHaveBeenCalledOnce();
+  });
+
   it('scales text/image and video budgets for multi-post threads', () => {
     expect(resolvePostMessageResponseTimeoutMs({
       type: 'POST_TO_PLATFORM',

@@ -28,7 +28,7 @@ import {
   resolveCdpEndpoint,
   resolveExtensionId,
 } from './cdp-harness.mjs';
-import { guardRealPostRequest } from './real-post-guard.mjs';
+import { assertLiveRunApproved, guardRealPostRequest } from './real-post-guard.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(__dirname, '..', '..');
@@ -37,6 +37,7 @@ const extensionDir = process.env.E2E_EXT_DIR ?? resolve(repoRoot, '.output', 'ch
 const args = process.argv.slice(2);
 const platformsIdx = args.indexOf('--platforms');
 const platforms = platformsIdx >= 0 ? (args[platformsIdx + 1] ?? 'bluesky').split(',') : ['bluesky'];
+await assertLiveRunApproved('post', Object.fromEntries(platforms.map((p) => [p, 1])));
 const includeImage = !args.includes('--no-image');
 const fixtureImage = args.includes('--fixture-image');
 const fixtureVideo = args.includes('--fixture-video');

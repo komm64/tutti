@@ -22,6 +22,7 @@ const USER_ACTIONS = new Set([
   'check-post-before-retry',
   'fix-media',
   'wait',
+  'account-restricted',
   'report-ui-change',
 ]);
 const LOG_LEVELS = new Set(['OFF', 'ERROR', 'WARN', 'INFO', 'DEBUG']);
@@ -52,6 +53,7 @@ const MESSAGE_VALIDATORS = {
     optional(value, 'textChunks', isStringArray) &&
     optional(value, 'images', isAttachmentArray) &&
     optional(value, 'dryRun', isBoolean) &&
+    optional(value, 'deadlineAt', isFiniteNumber) &&
     optional(value, 'expectedUser', isString) &&
     optional(value, 'cw', isString) &&
     optional(value, 'visibility', (item) => isString(item) && VISIBILITIES.has(item)),

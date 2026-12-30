@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // Open X with intent URL, check both modal compose AND inline (home) compose
 // for text + image state. Verify only modal has the image.
 import puppeteer from 'puppeteer-core';

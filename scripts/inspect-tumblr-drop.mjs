@@ -1,3 +1,4 @@
+import './e2e/live-open-gate.mjs';
 // Find a drop target for Tumblr that triggers image upload (rather than the
 // inline block-type chooser).
 import puppeteer from 'puppeteer-core';
