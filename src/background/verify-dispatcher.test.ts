@@ -146,15 +146,21 @@ describe('verification strategy routing', () => {
     bodyExcerpt: 'hello world',
     ogImage: 'https://pbs.twimg.com/profile_images/1/a.jpg',
   };
+  const profileImage = 'https://pbs.twimg.com/profile_images/1/a.jpg';
   it.each([
-    ['a page that stayed blank', [blankPage], true, 'verify-error'],
-    ['a loaded page without the image', [loadedPage], false, 'image-missing'],
-    ['a loaded page that went blank later', [loadedPage, blankPage], false, 'image-missing'],
-  ] as const)('judges %s', async (_label, pages, success, issue) => {
+    ['a page that stayed blank', 'caption-missing', [blankPage], true, 'verify-error'],
+    ['a blank page with only an image tag', 'caption-missing',
+      [{ ...blankPage, ogImage: profileImage }], true, 'verify-error'],
+    ['a blank page after a first check that missed the image', 'image-missing',
+      [blankPage], false, 'image-missing'],
+    ['a loaded page without the image', 'caption-missing', [loadedPage], false, 'image-missing'],
+    ['a page that loads late', 'caption-missing', [blankPage, loadedPage], false, 'image-missing'],
+    ['a page that goes blank later', 'caption-missing', [loadedPage, blankPage], false, 'image-missing'],
+  ] as const)('judges %s', async (_label, firstIssue, pages, success, issue) => {
     vi.useFakeTimers();
     vi.mocked(verifyViaOg).mockResolvedValueOnce({
       verified: true,
-      issues: [{ kind: 'caption-missing', message: 'missing', severity: 'error' }],
+      issues: [{ kind: firstIssue, message: 'missing', severity: 'error' }],
     });
     let answers = 0;
     const remove = vi.fn(async () => undefined);
