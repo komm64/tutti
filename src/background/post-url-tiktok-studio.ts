@@ -1,5 +1,6 @@
 import { waitForWebActionPacing } from '../utils/web-action-pacing';
 import { retryTransientTabAction } from './tab-action-retry';
+import { readStoredApiPostId } from './post-url-stored-api';
 import { closeTabSafely, waitForTabComplete } from './tab-management';
 
 /**
@@ -19,6 +20,10 @@ import { closeTabSafely, waitForTabComplete } from './tab-management';
  * out. A captionless link has only the time to go on, so it must be created
  * close to the submit; otherwise the result stays unconfirmed rather than
  * naming an older post.
+ *
+ * When neither rule finds a link, the ID from TikTok's answer to the create
+ * request may name one. The link must still be in the list: a refused post has
+ * an ID too, but no entry there.
  */
 
 export const TIKTOK_STUDIO_CONTENT_URL = 'https://www.tiktok.com/tiktokstudio/content';
@@ -90,6 +95,7 @@ export function pickTikTokStudioVideoUrl(
   links: readonly TikTokStudioLink[],
   text: string,
   minCapturedAt?: number,
+  postId?: string,
 ): string | undefined {
   const caption = normalizeCaption(text);
   const hasStart = typeof minCapturedAt === 'number' && Number.isFinite(minCapturedAt);
@@ -108,7 +114,11 @@ export function pickTikTokStudioVideoUrl(
     if (caption && !captionMatchesStudioText(link.text, text)) continue;
     return new URL(link.href, 'https://www.tiktok.com').href;
   }
-  return undefined;
+  if (!postId || !hasStart) return undefined;
+  const createdAt = tiktokVideoCreatedAtMs(postId);
+  if (createdAt === null || createdAt < minCapturedAt - CAPTIONED_CREATED_AT_WINDOW_MS) return undefined;
+  const named = links.find((link) => link.href.match(/\/@[^/?#]+\/video\/(\d+)/)?.[1] === postId);
+  return named && new URL(named.href, 'https://www.tiktok.com').href;
 }
 
 function summarizeStudioScanMiss(
@@ -165,13 +175,16 @@ export async function captureTikTokStudioPostUrl(
   minCapturedAt: number | undefined,
   dbg: (message: string) => void,
 ): Promise<string | undefined> {
+  const postId = minCapturedAt === undefined
+    ? undefined
+    : await readStoredApiPostId('tiktok', sourceTabId, text, minCapturedAt);
   try {
     const source = await browser.tabs.get(sourceTabId);
     const sourceUrl = source.url ?? '';
     const direct = sourceUrl.match(/^https:\/\/(?:www\.)?tiktok\.com\/@[^/]+\/video\/\d+/)?.[0];
     if (direct) return direct;
     if (sourceUrl.startsWith(TIKTOK_STUDIO_CONTENT_URL)) {
-      const url = pickTikTokStudioVideoUrl(await readStudioLinks(sourceTabId, 5_000), text, minCapturedAt);
+      const url = pickTikTokStudioVideoUrl(await readStudioLinks(sourceTabId, 5_000), text, minCapturedAt, postId);
       if (url) {
         dbg(`URL captured from the Studio post list in the source tab: ${url}`);
         return url;
@@ -194,7 +207,7 @@ export async function captureTikTokStudioPostUrl(
       }
       await waitForTabComplete(tab.id);
       const links = await readStudioLinks(tab.id, SCAN_WINDOW_MS);
-      const url = pickTikTokStudioVideoUrl(links, text, minCapturedAt);
+      const url = pickTikTokStudioVideoUrl(links, text, minCapturedAt, postId);
       const missDetail = url ? '' : summarizeStudioScanMiss(links, normalizeCaption(text).length > 0, minCapturedAt);
       dbg(`Studio post list pass ${pass + 1}/${SCAN_PASSES}: links=${links.length} match=${url ? 'yes' : 'no'}${missDetail}`);
       if (url) return url;

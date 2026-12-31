@@ -1,5 +1,10 @@
-import { describe, expect, it } from 'vitest';
-import { pickTikTokStudioVideoUrl, tiktokVideoCreatedAtMs } from './post-url-tiktok-studio';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  captureTikTokStudioPostUrl,
+  pickTikTokStudioVideoUrl,
+  TIKTOK_STUDIO_CONTENT_URL,
+  tiktokVideoCreatedAtMs,
+} from './post-url-tiktok-studio';
 
 // Real IDs from the Surface test account's Studio post list.
 const OCT_28 = '7701846621562146055';
@@ -105,5 +110,62 @@ describe('pickTikTokStudioVideoUrl', () => {
       arabicCaption,
       postedAt,
     )).toBe(`https://www.tiktok.com/@tester/video/${OCT_28}`);
+  });
+});
+
+describe('captureTikTokStudioPostUrl with the ID from the create response', () => {
+  // The ID is made when the upload page loads, here a minute before Post.
+  const submittedAt = tiktokVideoCreatedAtMs(OCT_28)! + 60_000;
+  const listed = `https://www.tiktok.com/@tester/video/${OCT_28}`;
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  async function capture(
+    links: ReturnType<typeof link>[],
+    record: { id: string; capturedAt?: number },
+    text = '',
+  ): Promise<string | undefined> {
+    vi.spyOn(Date, 'now').mockReturnValue(submittedAt + 10_000);
+    const stored = JSON.stringify({ capturedAt: submittedAt + 1_000, ...record });
+    vi.stubGlobal('browser', {
+      tabs: {
+        get: async () => ({ url: TIKTOK_STUDIO_CONTENT_URL }),
+        create: async () => ({}),
+      },
+      scripting: {
+        executeScript: async ({ args }: { args: unknown[] }) => [
+          { result: args[0] === 'tutti:tiktok-latest-post' ? stored : links },
+        ],
+      },
+    });
+    try {
+      return await captureTikTokStudioPostUrl(1, text, submittedAt, () => {});
+    } finally {
+      vi.restoreAllMocks();
+    }
+  }
+
+  it('finds a captionless post', async () => {
+    expect(await capture([link(JUL_28, ''), link(OCT_28, '')], { id: OCT_28 })).toBe(listed);
+  });
+
+  it('finds a post whose caption the list shows differently', async () => {
+    expect(await capture([link(OCT_28, 'Untitled')], { id: OCT_28 }, 'my new clip #tutti')).toBe(listed);
+  });
+
+  it('returns nothing when the list does not have the ID, as for a refused post', async () => {
+    expect(await capture([link(JUL_28, '')], { id: OCT_28 })).toBeUndefined();
+  });
+
+  it('returns nothing for the ID of an older post', async () => {
+    expect(await capture([link(JUL_28, '')], { id: JUL_28 })).toBeUndefined();
+  });
+
+  it('ignores an ID stored before this post was submitted', async () => {
+    expect(await capture([link(OCT_28, '')], { id: OCT_28, capturedAt: submittedAt - 1 })).toBeUndefined();
+  });
+
+  it('keeps the caption match when the ID names another post', async () => {
+    expect(await capture([link(OCT_28, 'my new clip #tutti')], { id: JUL_28 }, 'my new clip #tutti')).toBe(listed);
   });
 });

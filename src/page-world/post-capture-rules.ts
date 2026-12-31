@@ -224,7 +224,6 @@ export const POST_CAPTURE_RULES: readonly PurePostCaptureRule[] = [
         : null
     ),
     capture: (payload, plan, now) => {
-      if ((payload as { status_code?: unknown } | null)?.status_code) return undefined;
       const record = extractTikTokPostRecord(
         payload,
         plan.username,
